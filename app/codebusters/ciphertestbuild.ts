@@ -1387,22 +1387,6 @@ export class CipherTestBuild extends CipherTest {
         $('#au' + String(idNum)).val(author)
     }
     /**
-     * Banish a quote so that it doesn't get selected again. We do this by
-     * marking it as a test of "BANNED" so that we can track them.
-     * @param elem dom element of quote to ban
-     */
-    public async banQuote(elem: HTMLElement) {
-        const jqelem = $(elem)
-        const lang = jqelem.attr('data-lang')
-        const dataId = jqelem.attr('data-id')
-        const Updates: QuoteUpdates = {}
-
-        Updates[dataId] = { id: dataId, testUsage: "BANNED" }
-        // We need to mark them in the database as banned.
-        await DatabaseManager.updateDBRecords(lang, Updates)
-        $(elem).parent().hide()
-    }
-    /**
      * Update the Plain Text guidance and the Special Bonus question when changing a Cipher Type
      * @param elem Selected question element
      * @returns 

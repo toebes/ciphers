@@ -17,7 +17,7 @@ import { JTFDialog } from '../common/jtfdialog';
 import { JTTable } from '../common/jttable';
 import { pushForQuestion } from './cloudtestsync';
 import { QuestionTypes } from './questiontypes';
-import { DatabaseManager, QueryParms } from './databasemanager';
+import { DatabaseManager, QueryParms, QuoteUpdates } from './databasemanager';
 
 export interface IEncoderState extends IState {
     /** K1/K2/K3/K4 Offset */
@@ -2388,7 +2388,7 @@ export class CipherEncoder extends CipherHandler {
         return false;
     }
 
-    public async searchForQuotes(qcount: number, action: (count: number, quote: string, author: string) => boolean): Promise<number> {
+    public async searchForQuotes(qcount: number, action: (count: number, quote: string, author: string, id: number) => boolean): Promise<number> {
         let found = 0;
         let questionType = QuestionTypes.GetQuestionTypeEntry(this.state.cipherType, this.state.cipherString, this.state.curlang);
         let lang = "english";
@@ -2429,7 +2429,7 @@ export class CipherEncoder extends CipherHandler {
         let quotes = await DatabaseManager.getRandomEntriesWithRanges(lang, params, {}, 7)
 
         quotes.forEach((quote) => {
-            if (action(found, quote.quote, quote.author)) {
+            if (action(found, quote.quote, quote.author, quote.id)) {
                 found++
             }
         })
@@ -2628,7 +2628,9 @@ export class CipherEncoder extends CipherHandler {
         const divAll = $("<div/>")
         output.empty().append(divAll)
 
-        this.searchForQuotes(7, (found: number, quote: string, author: string): boolean => {
+        const dbLang = (this.state.curlang === 'es') ? "spanish" : "english";
+
+        this.searchForQuotes(7, (found: number, quote: string, author: string, id: number): boolean => {
             // let div = $('<div/>');
             let useButton = $("<button/>", {
                 'data-text': quote,
@@ -2636,8 +2638,15 @@ export class CipherEncoder extends CipherHandler {
                 type: "button",
                 class: `rounded button usequote`,
             }).html("Use");
+            let banButton = $("<button/>", {
+                'data-id': id,
+                'data-lang': dbLang,
+                type: "button",
+                class: "rounded alert button ban",
+            }).html("🛇");  // 🚫
             divAll.append($('<div/>')
                 .append(useButton)
+                .append(banButton)
                 .append($('<span/>').html(quote))
             )
             // divAll.append(div);
@@ -2776,6 +2785,22 @@ export class CipherEncoder extends CipherHandler {
             work.splice(pick, 1);
         }
         return result
+    }
+    /**
+     * Banish a quote so that it doesn't get selected again. We do this by
+     * marking it as a test of "BANNED" so that we can track them.
+     * @param elem dom element of quote to ban
+     */
+    public async banQuote(elem: HTMLElement) {
+        const jqelem = $(elem)
+        const lang = jqelem.attr('data-lang')
+        const dataId = jqelem.attr('data-id')
+        const Updates: QuoteUpdates = {}
+
+        Updates[dataId] = { id: dataId, testUsage: "BANNED" }
+        // We need to mark them in the database as banned.
+        await DatabaseManager.updateDBRecords(lang, Updates)
+        $(elem).parent().hide()
     }
 
     /**
@@ -3076,7 +3101,11 @@ export class CipherEncoder extends CipherHandler {
                 this.showSampleQuestionText();
             });
         const self = this;
-
+        $('.ban')
+            .off('click')
+            .on('click', (e) => {
+                this.banQuote(e.target);
+            })
         $("textarea.autogrow")
             .off("input.autogrow")
             .on("input.autogrow", function () {

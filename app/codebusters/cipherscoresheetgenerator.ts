@@ -1376,6 +1376,24 @@ export default class CipherScoreSheetGenerator {
     }
 
     /**
+     * Return a unique sort position using functions shared by Excel and Sheets.
+     * Equal numbers retain source order; nonnumeric entries follow all numbers.
+     * Exclude blanks explicitly so they cannot count as ties with numeric zero.
+     */
+    private stableSortPositionFormula(
+        value: string,
+        range: string,
+        precedingRange: string,
+        descending: boolean
+    ): string {
+        const comparison = descending ? '>' : '<';
+        return `IF(ISNUMBER(${value}),` +
+            `COUNTIFS(${range},"${comparison}"&${value},${range},"<>")+` +
+            `COUNTIFS(${precedingRange},${value},${precedingRange},"<>"),` +
+            `COUNT(${range})+ROWS(${precedingRange})-COUNT(${precedingRange}))`;
+    }
+
+    /**
      * Generates the score summary worksheet.
      * @returns The generated worksheet.
      */
@@ -1399,6 +1417,7 @@ export default class CipherScoreSheetGenerator {
         const TIEBREAKER_COL = 8;
         const SPACER_COL = 9;
         const RANK_DISPLAY_COL = 10;
+        const SORT_POSITION_COL = RANK_DISPLAY_COL + 1;
 
         // Source column layout
         const FIRST_QUESTION_SOURCE_COL = 2;
@@ -1460,13 +1479,20 @@ export default class CipherScoreSheetGenerator {
         const tiebreakerLetter = XLSX_STYLE.utils.encode_col(TIEBREAKER_COL);
         const tiebreakerRange = `${tiebreakerLetter}:${tiebreakerLetter}`;
 
-        const sortedTeamRange = `$A$${FIRST_TEAM_ROW + 1}:$C$${lastTeamRow + 1}`;
-        const sortedTeams = `_xlfn._xlws.SORT(${sortedTeamRange},3,1)`;
+        const teamTableRange = `$A$${FIRST_TEAM_ROW + 1}:$C$${lastTeamRow + 1}`;
+        const rankLetter = XLSX_STYLE.utils.encode_col(RANK_COL);
+        const rankRange = `$${rankLetter}$${FIRST_TEAM_ROW + 1}:$${rankLetter}$${lastTeamRow + 1}`;
+        const sortLetter = XLSX_STYLE.utils.encode_col(SORT_POSITION_COL);
+        const sortPositionRange = `$${sortLetter}$${FIRST_TEAM_ROW + 1}:$${sortLetter}$${lastTeamRow + 1}`;
+        const sortedTeamRow = `MATCH(ROW()-${FIRST_TEAM_ROW},${sortPositionRange},0)`;
 
         const rankDisplayFormula =
-            `INDEX(${sortedTeams},ROW()-${FIRST_TEAM_ROW},1) & " - " & ` +
-            `INDEX(${sortedTeams},ROW()-${FIRST_TEAM_ROW},3) & " (" & ` +
-            `INDEX(${sortedTeams},ROW()-${FIRST_TEAM_ROW},2) & ")"`;
+            `INDEX(${teamTableRange},${sortedTeamRow},1) & " - " & ` +
+            `INDEX(${teamTableRange},${sortedTeamRow},3) & " (" & ` +
+            `INDEX(${teamTableRange},${sortedTeamRow},2) & ")"`;
+
+        sheet['!cols'] ??= [];
+        sheet['!cols'][SORT_POSITION_COL] = { hidden: true };
 
         // ---------------------------------------------
         // Team scores, ranks, and bonuses
@@ -1522,13 +1548,22 @@ export default class CipherScoreSheetGenerator {
             ]];
 
             this.writeCellTable(sheet, row, TEAM_NUMBER_COL, rowTable);
+
+            const rankRef = this.cellAddress(row, RANK_COL);
+            const precedingRanks = `$${rankLetter}$${FIRST_TEAM_ROW + 1}:${rankRef}`;
+            this.setNumericFormula(
+                sheet, row, SORT_POSITION_COL,
+                summaryTeamFormula(
+                    this.stableSortPositionFormula(rankRef, rankRange, precedingRanks, false)
+                )
+            );
         }
 
         // ---------------------------------------------
         // Worksheet dimensions
         // ---------------------------------------------
 
-        this.setSheetSize(sheet, lastTeamRow, RANK_DISPLAY_COL);
+        this.setSheetSize(sheet, lastTeamRow, SORT_POSITION_COL);
 
         return sheet;
     }
@@ -2047,17 +2082,12 @@ export default class CipherScoreSheetGenerator {
         const SUCCESS_COL = 5;
         const QNUM_OFFSET = 1;
         const TYPE_OFFSET = 2;
+        const FIRST_SORT_POSITION_COL = 10;
 
         const lastRow = numQuestions + 4;
 
         const attemptStartCol = 2 * numQuestions + 5;
         const successStartCol = numQuestions + 4;
-
-        const attemptFormula =
-            `_xlfn._xlws.SORT('Attempt Correlation Analysis'!$${XLSX_STYLE.utils.encode_col(attemptStartCol)}$5:$${XLSX_STYLE.utils.encode_col(attemptStartCol + 2)}$${lastRow}, 3, -1)`;
-
-        const successFormula =
-            `_xlfn._xlws.SORT('Success Correlation Analysis'!$${XLSX_STYLE.utils.encode_col(successStartCol)}$5:$${XLSX_STYLE.utils.encode_col(successStartCol + 2)}$${lastRow}, 3, -1)`;
 
         const headersTable: TableCell[][] = [
             [{ v: "Attempt", s: this.STYLE_HEADER_BORDER_ALL }, { v: "" }, { v: "" }, { v: "" },
@@ -2079,46 +2109,63 @@ export default class CipherScoreSheetGenerator {
         this.mergeCells(sheet, 0, ATTEMPT_COL, 0, ATTEMPT_COL + 3);
         this.mergeCells(sheet, 0, SUCCESS_COL, 0, SUCCESS_COL + 3);
 
-        const attemptCell = this.getCell(sheet, 2, ATTEMPT_COL + 1);
-        delete attemptCell.v;
-        attemptCell.t = 'n';
-        attemptCell.f = attemptFormula;
-        attemptCell.F = `B3:D${HEADER_ROWS + numQuestions}`;
-        const successCell = this.getCell(sheet, 2, SUCCESS_COL + 1);
-        delete successCell.v;
-        successCell.t = 'n';
-        successCell.f = successFormula;
-        successCell.F = `G3:I${HEADER_ROWS + numQuestions}`;
+        const tables = [
+            { sourceSheet: 'Attempt Correlation Analysis', sourceCol: attemptStartCol, targetCol: ATTEMPT_COL },
+            { sourceSheet: 'Success Correlation Analysis', sourceCol: successStartCol, targetCol: SUCCESS_COL }
+        ];
 
-        // Generate question labels for both correlation tables.
-        for (let row = HEADER_ROWS; row < HEADER_ROWS + numQuestions; row++) {
-            for (const col of [ATTEMPT_COL, SUCCESS_COL]) {
-                this.setColumnWidth(sheet, col, 30);
-                this.setColumnWidth(sheet, col + 1, 6);
-                this.setColumnWidth(sheet, col + 2, 25);
-                this.setColumnWidth(sheet, col + 3, 10);
+        sheet['!cols'] ??= [];
+        tables.forEach(({ sourceSheet, sourceCol, targetCol }, tableIndex) => {
+            this.setColumnWidth(sheet, targetCol, 30);
+            this.setColumnWidth(sheet, targetCol + QNUM_OFFSET, 6);
+            this.setColumnWidth(sheet, targetCol + TYPE_OFFSET, 25);
+            this.setColumnWidth(sheet, targetCol + 3, 10);
 
-                const questionCell = this.cellAddress(row, col + QNUM_OFFSET);
-                const typeCell = this.cellAddress(row, col + TYPE_OFFSET);
-                const cell = this.getCell(sheet, row, col)
+            const helperCol = FIRST_SORT_POSITION_COL + tableIndex;
+            sheet['!cols'][helperCol] = { hidden: true };
+            if (numQuestions === 0) return;
 
-                cell.t = 's'
-                cell.f = `${questionCell}&"-"&${typeCell}`
-            };
-        }
-        this.setColumnWidth(sheet, 4, 1);
+            const sourcePrefix = `'${sourceSheet}'!`;
+            const firstLetter = XLSX_STYLE.utils.encode_col(sourceCol);
+            const correlationLetter = XLSX_STYLE.utils.encode_col(sourceCol + 2);
+            const tableRange = `${sourcePrefix}$${firstLetter}$5:$${correlationLetter}$${lastRow}`;
+            const correlationRange = `${sourcePrefix}$${correlationLetter}$5:$${correlationLetter}$${lastRow}`;
+            const helperLetter = XLSX_STYLE.utils.encode_col(helperCol);
+            const helperRange = `$${helperLetter}$${HEADER_ROWS + 1}:$${helperLetter}$${HEADER_ROWS + numQuestions}`;
 
-        // Format the correlation values in the spilled SORT results.
-        for (let row = HEADER_ROWS; row < HEADER_ROWS + numQuestions; row++) {
-            for (const col of [ATTEMPT_COL + 3, SUCCESS_COL + 3]) {
-                const cell = this.getCell(sheet, row, col);
-                cell.t = 'z';
-                cell.s = {
-                    ...cell.s,
-                    numFmt: '0.00'
-                };
+            for (let question = 0; question < numQuestions; question++) {
+                const row = HEADER_ROWS + question;
+                const sourceRow = question + 5;
+                const correlationRef = `${sourcePrefix}$${correlationLetter}$${sourceRow}`;
+                const precedingCorrelations = `${sourcePrefix}$${correlationLetter}$5:$${correlationLetter}$${sourceRow}`;
+                this.setNumericFormula(
+                    sheet, row, helperCol,
+                    this.stableSortPositionFormula(
+                        correlationRef, correlationRange, precedingCorrelations, true
+                    )
+                );
+
+                const sourceIndex = `MATCH(${question + 1},${helperRange},0)`;
+                for (let offset = 0; offset < 3; offset++) {
+                    const cell = this.getCell(sheet, row, targetCol + QNUM_OFFSET + offset);
+                    const value = `INDEX(${tableRange},${sourceIndex},${offset + 1})`;
+                    cell.t = offset === 1 ? 's' : 'n';
+                    // An undefined correlation stays blank, rather than becoming zero.
+                    cell.f = offset === 2 ? `IF(ISNUMBER(${value}),${value},"")` : value;
+                    if (offset === 2) {
+                        cell.s = { ...cell.s, numFmt: '0.00' };
+                        cell.z = '0.00';
+                    }
+                }
+
+                const label = this.getCell(sheet, row, targetCol);
+                const questionCell = this.cellAddress(row, targetCol + QNUM_OFFSET);
+                const typeCell = this.cellAddress(row, targetCol + TYPE_OFFSET);
+                label.t = 's';
+                label.f = `${questionCell}&"-"&${typeCell}`;
             }
-        }
+        });
+        this.setColumnWidth(sheet, 4, 1);
 
         this.setSheetSize(sheet, HEADER_ROWS + numQuestions + 1, 12);
 

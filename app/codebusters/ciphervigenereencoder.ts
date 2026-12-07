@@ -505,7 +505,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
         keystring: string,
         maxEncodeWidth: number
     ): Array<[string, string]> {
-        let key = keystring;
+        let key = this.minimizeString(keystring);
         if (key === '') {
             key = 'A';
         }
@@ -1505,20 +1505,21 @@ export class CipherVigenereEncoder extends CipherEncoder {
      */
     public async genDecodeSolution(solvingData: ISolverData, result: JQuery<HTMLElement>) {
 
-        if (this.state.keyword === '') {
+        const keyword = this.minimizeString(this.state.keyword);
+        if (keyword === '') {
             result.append($('<h3/>').text('You must select a keyword.'));
             return result;
         }
         if (this.state.cipherType === ICipherType.Porta) {
             result.append($('<p/>').text(`The Porta cipher is a reciprocal cipher, so the same steps for encoding can be used for decoding.`));
         }
-        result.append($('<p/>').text(`To solve, write the keyword ${this.state.keyword} repeatedly over the cipher text, then use the ${this.cipherName} cipher table to decode each letter based on the corresponding letter in the key.`));
+        result.append($('<p/>').text(`To solve, write the keyword ${keyword} repeatedly over the cipher text, then use the ${this.cipherName} cipher table to decode each letter based on the corresponding letter in the key.`));
 
-        this.setMappedKeyword(solvingData, this.state.keyword, this.state.keyword)
+        this.setMappedKeyword(solvingData, keyword, keyword)
         solvingData.known.fill(false)
 
         result.append(this.showDecodeStatus(solvingData));
-        let remaining = this.undupeString(this.state.keyword).split('')
+        let remaining = this.undupeString(keyword).split('')
         let firstletter = remaining.shift()
         let discovered = firstletter
 
@@ -1531,7 +1532,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
             result.append($('<p/>').text(`Remember for the Porta cipher, if the letter you are looking up is between A and M, you look at the top of the table and pick the letter from the corresponding column.  
                 if the letter you are looking up is between N and Z, you look for it in the row of the table and pick the letter from the top of the column.`))
         }
-        this.setMappedKeyword(solvingData, this.state.keyword, discovered)
+        this.setMappedKeyword(solvingData, keyword, discovered)
         result.append(this.showDecodeStatus(solvingData));
 
         result.append($('<p/>').text(`You can repeat this process for each letter in the keyword until you have the full solution.`));
@@ -1543,7 +1544,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
             discovered += letter
             result.append(this.showShortTable(letter))
             result.append($('<p/>').text(`This allows us to decode all the letters in the cipher text that have ${letter} as the corresponding letter in the key, giving us a more complete solution:`));
-            this.setMappedKeyword(solvingData, this.state.keyword, discovered)
+            this.setMappedKeyword(solvingData, keyword, discovered)
             result.append(this.showDecodeStatus(solvingData));
         }
         result.append($('<p/>').text(`After repeating this process for each letter in the keyword, we will have the full decoded solution.`));

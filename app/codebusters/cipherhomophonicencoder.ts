@@ -135,9 +135,11 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         operation: 'crypt',
         blocksize: 5,
         randomSlot: [],
-        alphabetsToReveal: 3,
+        alphabetsToReveal: 2,
     };
     public state: IHomophonicState = cloneObject(this.defaultstate) as IHomophonicState;
+    private randomizePreview: number[] | undefined;
+    private randomizeRolls: { reveal: number; slot: number }[] = [];
     public extraCmdButtons: JTButtonItem[] = [
         this.randomizeButton,
     ];
@@ -809,6 +811,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         result.append(this.createSuggestKeyDlg('Suggest Key'))
         result.append(this.createSuggestCribDlg('Suggest Crib'))
         result.append(this.createSuggestHintDlg('Suggest Hint'))
+        result.append(this.createRandomizeDialog());
 
         const radiobuttons = [
             { id: 'wrow', value: 'encode', title: 'Encode' },
@@ -2701,26 +2704,125 @@ export class CipherHomophonicEncoder extends CipherEncoder {
      * Reset the alphabet mapping so that we generate a new one
      */
     public resetAlphabet(): void {
-        this.markUndo('alphabet')
-        const cribpos = this.placeCrib();
-        let saveSlots: number[] = []
-        // Save the current random slot choices for the crib (if any) so that we can keep them the same after resetting the alphabet
-        if (cribpos !== undefined) {
-            saveSlots = this.state.randomSlot.slice(cribpos.position, cribpos.position + cribpos.criblen);
-        }
-        this.state.randomSlot = [];
-        this.updateRandom();
-        // Restore saved crib random-slot assignments
-        if (cribpos !== undefined) {
-            this.state.randomSlot.splice(cribpos.position, cribpos.criblen, ...saveSlots);
-        }
+        this.markUndo('alphabet');
+        this.state.randomSlot = this.generateRandomSlots(this.placeCrib());
         this.updateOutput();
+    }
+
+    private generateRandomSlots(
+        cribpos: ICribInfo | undefined,
+        pickSlot: (index: number) => number = () => Math.floor(Math.random() * HOMOPHONE_COUNT)
+    ): number[] {
+        const slots = Array.from(
+            { length: this.cleanString(this.state.cipherString).length },
+            (_, index) => pickSlot(index)
+        );
+        if (cribpos !== undefined) {
+            const end = cribpos.position + cribpos.criblen;
+            for (let index = cribpos.position; index < end; index++) {
+                slots[index] = this.state.randomSlot[index] ?? slots[index];
+            }
+        }
+        return slots;
+    }
+
+    private createRandomizeDialog(): JQuery<HTMLElement> {
+        const sliderId = 'homophonic-randomize-difficulty';
+        const difficulty = $('<div/>', { class: 'input-group align-middle' })
+            .append($('<label/>', { class: 'input-group-label', for: sliderId }).text('Difficulty'))
+            .append($('<em/>').text('Easy'))
+            .append($('<input/>', {
+                id: sliderId, type: 'range', class: 'input-group-field', min: 0, max: 100, value: 50,
+            }))
+            .append($('<em/>').text('Impossible'));
+        const buttons = $('<div/>', { class: 'expanded button-group' })
+            .append($('<button/>', { id: 'homophonic-randomize-apply', class: 'button', type: 'button' }).text('Randomize'))
+            .append($('<button/>', { class: 'secondary button', type: 'button', 'data-close': '' }).text('Cancel'));
+        const content = $('<div/>')
+            .append($('<div/>', { id: 'homophonic-randomize-preview', class: 'callout primary table-scroll' }))
+            .append(difficulty)
+            .append(buttons);
+        return JTFDialog('homophonic-randomize-dialog', 'Randomize', content);
+    }
+
+    private updateRandomizePreview(regenerate: boolean): void {
+        const cribpos = this.placeCrib();
+        const preview = $('#homophonic-randomize-preview').empty();
+        const apply = $('#homophonic-randomize-apply');
+        if (cribpos === undefined) {
+            this.randomizePreview = undefined;
+            this.randomizeRolls = [];
+            apply.prop('disabled', true);
+            preview.text('Enter a crib that appears in the plaintext to preview a mapping.');
+            return;
+        }
+        const cribSlots = cribpos.ciphertext.split(' ').map((ciphertext, index) =>
+            this.state.randomSlot[cribpos.position + index] ?? this.getKeywordPos(ciphertext)
+        );
+        const revealedSlots = new Set(cribSlots);
+        const hiddenSlots = Array.from({ length: HOMOPHONE_COUNT }, (_, slot) => slot)
+            .filter(slot => !revealedSlots.has(slot));
+        const visibleSlots = [...revealedSlots];
+        if (regenerate || this.randomizeRolls.length === 0) {
+            this.randomizeRolls = Array.from({ length: this.cleanString(this.state.cipherString).length },
+                () => ({ reveal: Math.random(), slot: Math.random() }));
+        }
+        const revealChance = 1 - Number($('#homophonic-randomize-difficulty').val()) / 100;
+        const slots = this.generateRandomSlots(cribpos, index => {
+            const roll = this.randomizeRolls[index];
+            const eligible = hiddenSlots.length === 0 || roll.reveal < revealChance ? visibleSlots : hiddenSlots;
+            return eligible[Math.floor(roll.slot * eligible.length)];
+        });
+        slots.splice(cribpos.position, cribpos.criblen, ...cribSlots);
+        this.randomizePreview = slots;
+
+        const table = new JTTable({ class: 'ansblock unstriped' });
+        const plaintext = Array.from(this.chunk(this.cleanString(this.state.cipherString), this.state.blocksize).toUpperCase());
+        let index = 0;
+        const charset = this.getSourceCharset();
+        const columns = 24;
+        for (let start = 0; start < plaintext.length; start += columns) {
+            const alphabetRow = table.addBodyRow();
+            const revealedRow = table.addBodyRow();
+            for (const char of plaintext.slice(start, start + columns)) {
+                const slot = charset.includes(char === 'J' ? 'I' : char) ? slots[index++] : undefined;
+                alphabetRow.add(slot === undefined ? '' : String(slot + 1));
+                revealedRow.add({
+                    settings: { class: 'a' },
+                    content: revealedSlots.has(slot) ? char : '&nbsp;',
+                });
+            }
+            table.addBodyRow().add({ settings: { colspan: columns }, content: '&nbsp;' });
+        }
+        preview.append(table.generate());
+        apply.prop('disabled', false);
     }
     /**
      * Set up all the HTML DOM elements so that they invoke the right functions
      */
     public attachHandlers(): void {
         super.attachHandlers();
+        $('#randomize').off('click').on('click', () => {
+            if (this.state.operation === 'crypt' && this.placeCrib() !== undefined) {
+                this.updateRandomizePreview(true);
+                $('#homophonic-randomize-dialog').foundation('open');
+            } else {
+                this.markUndo(null);
+                this.resetAlphabet();
+            }
+        });
+        $('#homophonic-randomize-difficulty').off('input').on('input', () => {
+            this.updateRandomizePreview(false);
+        });
+        $('#homophonic-randomize-apply').off('click').on('click', () => {
+            if (this.randomizePreview !== undefined) {
+                this.markUndo(null);
+                this.state.randomSlot = this.randomizePreview;
+                this.randomizePreview = undefined;
+                $('#homophonic-randomize-dialog').foundation('close');
+                this.updateOutput();
+            }
+        });
         $('#blocksize')
             .off('input')
             .on('input', (e) => {

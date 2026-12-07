@@ -48,7 +48,7 @@ interface ISolverData {
     /** Character set */
     charset: string;
     /** Limit how many entries we output for a slot */
-    limitUpdates: number[]
+    limitUpdates: number[];
 }
 
 interface IHomophonicState extends IEncoderState {
@@ -396,7 +396,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             const encodedChar = plainChar === 'J' ? 'I' : plainChar;
             if (charset.includes(encodedChar)) {
                 plainChars.push(plainChar);
-                cipherChars.push(this.plainCt100(cta[i]));
+                cipherChars.push(cta[i]);
             }
         }
         const plaintext = plainChars.join('');
@@ -509,7 +509,8 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         } else {
             const startpos = this.getPositionText(cribpos.position + 1);
             const endpos = this.getPositionText(cribpos.position + cribpos.criblen);
-            msg += `The ${startpos} through ${endpos} cipher characters (${this.genMonoText(cribpos.ciphertext)}) decode
+            const displayedCrib = cribpos.ciphertext.split(' ').map(ct => this.plainCt100(ct)).join(' ');
+            msg += `The ${startpos} through ${endpos} cipher characters (${this.genMonoText(displayedCrib)}) decode
                 to be ${this.genMonoText(cribpos.plaintext)}.`;
         }
         return msg;
@@ -1505,6 +1506,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         }
         result.append($('<p/>').html('Using that updated table, we try to fill in a few characters to see if it makes sense.'))
         result.append(this.showHomophonicDecodeStatus(localData));
+        localData.limitUpdates.fill(0);
 
         if (found) {
             return localData
@@ -1558,7 +1560,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         let tryFindKeywords = true
         let tryUnfinishedWords = true
         let tried: number[] = []
-        for (let loop = 0; loop < HOMOPHONE_COUNT; loop++) {
+        for (let loop = 0; loop < HOMOPHONE_COUNT && solvingData.keyword.includes(' '); loop++) {
             if (await this.restartCheck()) { return }
 
             // Now we loop our strategy until we have it solved.  There are multiple prongs of attack here
@@ -1795,6 +1797,8 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                 const pt = strset[this.ptIndex][cpos] ?? '';
                 const ct = strset[this.ctIndex][cpos] ?? '';
 
+                ctline.push(this.plainCt100(c));
+
                 if (this.isValidChar(pt)) {
                     const keyc = this.getKeywordPos(ct);
                     const isKnown = (solvingData.known[cipherpos] || (solvingData.reverseHomophonicTable[ct] !== undefined)) ?? false;
@@ -1823,7 +1827,6 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                     keyline.push(' ');
                     solution.push(' ');
                 }
-                ctline.push(this.plainCt100(c))
             }
             this.addAnnotatedCipherTableRows(table, keyline, ctline, solution);
             if (sufficient) {
@@ -2029,7 +2032,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             keyword: [],
             reverseHomophonicTable: {},
             charset: this.getSourceCharset(),
-            limitUpdates: [0, 0, 0, 0]
+            limitUpdates: new Array<number>(HOMOPHONE_COUNT).fill(0)
         }
 
         solvingData.replacements = this.buildReplacementHomophonic(this.state.cipherString, width);

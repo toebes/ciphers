@@ -1,3 +1,4 @@
+import { decodeHTML } from 'entities';
 import { cloneObject } from '../common/ciphercommon';
 import {
     IOperationType,
@@ -232,7 +233,8 @@ export class CipherVigenereEncoder extends CipherEncoder {
         } else {
             // For an encode or decode, they need to mention the key
             const key = this.minimizeString(this.state.keyword);
-            if (key !== '' && questionText.indexOf(key) < 0) {
+            const cleanQuestion = this.minimizeString(decodeHTML(this.removeHtml(this.state.question)));
+            if (key !== '' && cleanQuestion.indexOf(key) < 0) {
                 msg +=
                     "The Key '" +
                     this.state.keyword +

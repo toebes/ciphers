@@ -1011,9 +1011,13 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             dest = this.ptIndex;
         }
 
-        // Check to make sure that they provided a Key
-        if (this.minimizeString(key) === '') {
+        // The homophonic alphabet uses the same position for I and J.
+        const normalizedKey = this.minimizeString(key).replace(/J/g, 'I');
+        if (normalizedKey === '') {
             emsg = 'No Key provided.';
+        } else if (normalizedKey.length !== HOMOPHONE_COUNT ||
+            new Set(normalizedKey).size !== HOMOPHONE_COUNT) {
+            emsg = 'The homophonic keyword must contain exactly four distinct letters. I and J count as the same letter.';
         }
         this.setErrorMsg(emsg, 'vkey');
 

@@ -17,7 +17,7 @@ import { JTFDialog } from '../common/jtfdialog';
 import { JTTable } from '../common/jttable';
 import { pushForQuestion } from './cloudtestsync';
 import { QuestionTypes } from './questiontypes';
-import { DatabaseManager, QueryParms, QuoteUpdates } from './databasemanager';
+import { DatabaseManager, QueryParms, QuoteUpdates, UsedIdMap } from './databasemanager';
 
 export interface IEncoderState extends IState {
     /** K1/K2/K3/K4 Offset */
@@ -2388,7 +2388,7 @@ export class CipherEncoder extends CipherHandler {
         return false;
     }
 
-    public async searchForQuotes(qcount: number, action: (count: number, quote: string, author: string, id: number) => boolean): Promise<number> {
+    public async searchForQuotes(qcount: number, searchText: string, action: (count: number, quote: string, author: string, id: number) => boolean): Promise<number> {
         let found = 0;
         let questionType = QuestionTypes.GetQuestionTypeEntry(this.state.cipherType, this.state.cipherString, this.state.curlang);
         let lang = "english";
@@ -2411,10 +2411,6 @@ export class CipherEncoder extends CipherHandler {
         if (questionType.homonyms !== undefined) {
             params.homonyms = questionType.homonyms
         }
-        if (this.state.keyword !== undefined && this.state.keyword.trim() !== "") {
-            params.keywords = undefined //Quote search ends up empty for some ciphers if there is a keyword set
-            //params.keywords = this.state.keyword.toLowerCase().split(/\s+/)
-        }
         if (this.state.testtype === ITestType.aregional ||
             this.state.testtype === ITestType.astate) {
             params.grade = [-Infinity, 5]
@@ -2426,16 +2422,24 @@ export class CipherEncoder extends CipherHandler {
             this.state.testtype === ITestType.cstate) {
             params.grade = [-Infinity, 12]
         }
-        let quotes = await DatabaseManager.getRandomEntriesWithRanges(lang, params, {}, 7)
-
-        quotes.forEach((quote) => {
-            if (action(found, quote.quote, quote.author, quote.id)) {
-                found++
+        const triedQuotes: UsedIdMap = {};
+        const addQuotes = async (query: QueryParms): Promise<void> => {
+            const quotes = await DatabaseManager.getRandomEntriesWithRanges(lang, query, triedQuotes, qcount - found);
+            for (const quote of quotes) {
+                triedQuotes[quote.id] = true;
+                if (action(found, quote.quote, quote.author, quote.id)) {
+                    found++;
+                }
             }
-        })
+        };
 
-
-        this.attachHandlers()
+        const normalizedSearch = searchText.trim().toLowerCase();
+        if (normalizedSearch && found < qcount) {
+            await addQuotes({ ...params, keywords: normalizedSearch.split(/\s+/) });
+        }
+        if (found < qcount) {
+            await addQuotes(params);
+        }
         return found;
     }
 
@@ -2499,16 +2503,14 @@ export class CipherEncoder extends CipherHandler {
         // Keep track of how many entries we find to present so that we don't put more than 10 on the dialog
         let found = 0
 
-        // Find all questions with search string first, so they are at the top.
+        // An explicit search can bring back question text the author already used.
         if (this.questionSearchText !== undefined && this.questionSearchText.length > 0) {
             for (let i = 0; found < qcount && i < qOptions.length; i++) {
                 const question = qOptions[i];
-                const questionKey = this.makeQuestionKey(question);
                 if (
                     this.removeHtml(question)
                         .toLowerCase()
-                        .indexOf(this.questionSearchText.toLowerCase()) != -1 &&
-                    !this.questionsUsed.has(questionKey)
+                        .includes(this.questionSearchText.toLowerCase())
                 ) {
                     if (action(found, question, warnlevel)) {
                         found++
@@ -2518,6 +2520,8 @@ export class CipherEncoder extends CipherHandler {
                 //     console.log(`1.Already used ${this.removeHtml(question)}`)
                 // }
             }
+            this.attachHandlers();
+            return found;
         }
 
         // Lead off with a plain question so that the first suggestion never has a story around it
@@ -2620,6 +2624,9 @@ export class CipherEncoder extends CipherHandler {
             // divAll.append(div);
             return true;
         }, "")
+        if (found === 0 && this.questionSearchText !== '') {
+            divAll.text('No question suggestions match your search.');
+        }
         this.attachHandlers()
     }
 
@@ -2629,8 +2636,9 @@ export class CipherEncoder extends CipherHandler {
         output.empty().append(divAll)
 
         const dbLang = (this.state.curlang === 'es') ? "spanish" : "english";
+        const searchText = (($('#quotesearch').val() as string | undefined) ?? '').trim();
 
-        this.searchForQuotes(7, (found: number, quote: string, author: string, id: number): boolean => {
+        this.searchForQuotes(7, searchText, (found: number, quote: string, author: string, id: number): boolean => {
             // let div = $('<div/>');
             let useButton = $("<button/>", {
                 'data-text': quote,
@@ -2652,16 +2660,15 @@ export class CipherEncoder extends CipherHandler {
             // divAll.append(div);
             return true;
         }).then((found) => {
-            if (found == 0) {
+            if (found === 0 && divAll.parent()[0] === output[0]) {
                 output.attr("class", "callout alert");
-                let divNew = $("<div/>")
-                    .html('Quote manager empty. ')
+                divAll
+                    .text('Quote manager empty. ')
                     .append('<a href="QuoteManager.html">Import quotes here.</a>');
-                divAll.replaceWith(divNew);
             }
 
+            this.attachHandlers()
         })
-        this.attachHandlers()
     }
     /**
      * Select a generated question recommendation to replace the current question text

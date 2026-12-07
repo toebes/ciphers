@@ -1059,13 +1059,15 @@ export class CipherNihilistSubstitutionEncoder extends CipherEncoder {
      * @param maxEncodeWidth The maximum length of a line to encode
      * @param maxEncodeWidthExtra How much more can be on the second and subsequent lines
      * @param unChunked Don't chunk the content
+     * @param preservePlaintextJ Keep J in the displayed plaintext row
      * @returns 
      */
     public buildNihilistSequenceSets(
         msg: string,
         maxEncodeWidth: number,
         maxEncodeWidthExtra: number = 11,
-        unChunked: boolean = false
+        unChunked: boolean = false,
+        preservePlaintextJ: boolean = false
     ): string[][][] {
         let lineEncodeWidth = maxEncodeWidth - maxEncodeWidthExtra
         let key = this.cleanKeyword
@@ -1087,17 +1089,15 @@ export class CipherNihilistSubstitutionEncoder extends CipherEncoder {
 
         for (let i = 0; i < msgLength; i++) {
             //messagechar is the current character in the encoded string
-            let messageChar = encoded.substring(i, i + 1).toUpperCase();
-            if (messageChar === 'J') {
-                messageChar = 'I'
-            }
+            const plainChar = encoded.substring(i, i + 1).toUpperCase();
+            const messageChar = plainChar === 'J' ? 'I' : plainChar;
             const m = charset.indexOf(messageChar);
             if (m >= 0) {
                 //keychar is the current character in the key string
                 let keyChar = key.substring(keyIndex, keyIndex + 1).toUpperCase();
 
                 mappedKey.push(this.getNumFromPolybiusMap(keyChar));
-                message.push(messageChar);
+                message.push(preservePlaintextJ ? plainChar : messageChar);
 
                 mappedMessage.push(this.getNumFromPolybiusMap(messageChar));
                 //cipher is the text we are decoding/encoding into
@@ -2651,7 +2651,7 @@ export class CipherNihilistSubstitutionEncoder extends CipherEncoder {
     public load(): void {
         const encoded = this.chunk(this.cleanString(this.state.cipherString), this.state.blocksize);
         this.polybiusMap = this.buildPolybiusMap();
-        this.sequencesets = this.buildNihilistSequenceSets(encoded, this.maxEncodeWidth);
+        this.sequencesets = this.buildNihilistSequenceSets(encoded, this.maxEncodeWidth, undefined, false, true);
 
         this.clearErrors();
         this.validateQuestion();
@@ -2723,7 +2723,10 @@ export class CipherNihilistSubstitutionEncoder extends CipherEncoder {
 
         const strings = this.buildNihilistSequenceSets(
             this.state.cipherString,
-            width
+            width,
+            undefined,
+            false,
+            true
         );
 
         let source = this.ctindex;

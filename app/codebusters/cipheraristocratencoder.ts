@@ -581,12 +581,22 @@ export class CipherAristocratEncoder extends CipherEncoder {
                 hinttext = '';
                 $("#sqtext").addClass('usemsg').text('Optional Hint is selected, but no hint has been entered.');
             }
+            else if (this.state.cipherType === ICipherType.Patristocrat) {
+                hinttext = this.genHintText(this.state.hint);
+            }
             else {
-                if (this.state.cipherType === ICipherType.Patristocrat) {
-                    hinttext = this.genHintText(this.state.hint);
-                }
-                else {
-                    hinttext = ` You are told that the cipher contains ${this.genMonoText(this.state.hint)}.`;
+                const formattedHint = this.genMonoText(this.state.hint);
+                const wordPattern = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
+                const hintWords = this.state.hint.toUpperCase().match(wordPattern) ?? [];
+                const plaintextWords = this.state.cipherString.toUpperCase().match(wordPattern) ?? [];
+                const occurrences = hintWords.length === 0 ? 0 : plaintextWords.filter((_, start) =>
+                    hintWords.every((word, offset) => plaintextWords[start + offset] === word)
+                ).length;
+                hinttext = ` You are told that the cipher contains ${formattedHint}.`;
+                if (occurrences > 1) {
+                    const kind = hintWords.length === 1 ? 'word' : 'phrase';
+                    const frequency = occurrences === 2 ? 'twice' : `${occurrences} times`;
+                    hinttext = ` You are told that the cipher contains the ${kind} ${formattedHint} ${frequency}.`;
                 }
             }
         }

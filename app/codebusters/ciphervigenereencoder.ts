@@ -1428,7 +1428,8 @@ export class CipherVigenereEncoder extends CipherEncoder {
         solvingdata.valid = true;
         const extra = solvingdata.extraclass ? ` ${solvingdata.extraclass.trim()}` : '';
         const table = new JTTable({ class: `ansblock shrink cell unstriped${extra}` });
-        const [source, dest] = this.state.operation === 'encode' ? [this.ptIndex, this.ctIndex] : [this.ctIndex, this.ptIndex];
+        const encoding = this.state.operation === 'encode';
+        const [source, dest] = encoding ? [this.ptIndex, this.ctIndex] : [this.ctIndex, this.ptIndex];
 
         let keywordpos = 0;
         let sufficient = false
@@ -1451,7 +1452,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
                     repeatedKey.push(keyc);
                     // We can't actually use the computed solution because we may be testing a bad key
                     if (isKnown) {
-                        let sol = this.ciphermap.decode(c, keyc[0]);
+                        let sol = encoding ? this.ciphermap.encode(c, keyc[0]) : this.ciphermap.decode(c, keyc[0]);
                         if (keyc[0] === ' ') {
                             sol = dst[cpos]
                         }
@@ -1506,6 +1507,10 @@ export class CipherVigenereEncoder extends CipherEncoder {
     public async genDecodeSolution(solvingData: ISolverData, result: JQuery<HTMLElement>) {
 
         const keyword = this.minimizeString(this.state.keyword);
+        const encoding = this.state.operation === 'encode';
+        const operation = encoding ? 'encode' : 'decode';
+        const sourceText = encoding ? 'plaintext' : 'ciphertext';
+        const answerText = encoding ? 'ciphertext' : 'plaintext';
         if (keyword === '') {
             result.append($('<h3/>').text('You must select a keyword.'));
             return result;
@@ -1513,7 +1518,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
         if (this.state.cipherType === ICipherType.Porta) {
             result.append($('<p/>').text(`The Porta cipher is a reciprocal cipher, so the same steps for encoding can be used for decoding.`));
         }
-        result.append($('<p/>').text(`To solve, write the keyword ${keyword} repeatedly over the cipher text, then use the ${this.cipherName} cipher table to decode each letter based on the corresponding letter in the key.`));
+        result.append($('<p/>').text(`To solve, write the keyword ${keyword} repeatedly over the ${sourceText}, then use the ${this.cipherName} cipher table to ${operation} each letter based on the corresponding letter in the key.`));
 
         this.setMappedKeyword(solvingData, keyword, keyword)
         solvingData.known.fill(false)
@@ -1527,7 +1532,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
 
         result.append(this.showShortTable(firstletter))
 
-        result.append($('<p/>').text(`We can use this table to decode all the letters in the cipher text that have ${firstletter} as the corresponding letter in the key. This gives us a partial solution:`));
+        result.append($('<p/>').text(`We can use this table to ${operation} all the letters in the ${sourceText} that have ${firstletter} as the corresponding letter in the key. This gives us a partial solution:`));
         if (this.state.cipherType === ICipherType.Porta) {
             result.append($('<p/>').text(`Remember for the Porta cipher, if the letter you are looking up is between A and M, you look at the top of the table and pick the letter from the corresponding column.  
                 if the letter you are looking up is between N and Z, you look for it in the row of the table and pick the letter from the top of the column.`))
@@ -1543,11 +1548,11 @@ export class CipherVigenereEncoder extends CipherEncoder {
             result.append($('<h4/>').text(`${prefix}we take the letter ${letter} from the keyword and look at the corresponding row in the ${this.cipherName} table:`))
             discovered += letter
             result.append(this.showShortTable(letter))
-            result.append($('<p/>').text(`This allows us to decode all the letters in the cipher text that have ${letter} as the corresponding letter in the key, giving us a more complete solution:`));
+            result.append($('<p/>').text(`This allows us to ${operation} all the letters in the ${sourceText} that have ${letter} as the corresponding letter in the key, giving us a more complete solution:`));
             this.setMappedKeyword(solvingData, keyword, discovered)
             result.append(this.showDecodeStatus(solvingData));
         }
-        result.append($('<p/>').text(`After repeating this process for each letter in the keyword, we will have the full decoded solution.`));
+        result.append($('<p/>').text(`After repeating this process for each letter in the keyword, we will have the full ${answerText}.`));
         return result
     }
     /**

@@ -58,6 +58,8 @@ interface IHomophonicState extends IEncoderState {
     blocksize: number;
     /** The choice of which random slot to use for each letter */
     randomSlot: number[];
+    /** The number of alphabets to reveal */
+    alphabetsToReveal: number;
 }
 
 interface ICribInfo {
@@ -133,6 +135,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         operation: 'crypt',
         blocksize: 5,
         randomSlot: [],
+        alphabetsToReveal: 3,
     };
     public state: IHomophonicState = cloneObject(this.defaultstate) as IHomophonicState;
     public extraCmdButtons: JTButtonItem[] = [
@@ -147,6 +150,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         this.state = cloneObject(this.defaultstate) as IHomophonicState;
         this.copyState(this.state, data);
         this.setSourceCharset('ABCDEFGHIKLMNOPQRSTUVWXYZ');
+        // Applying the defaults can reassign slots to fix a crib that falls below the alphabet minimum.
         this.setUIDefaults();
         if (!suppressOutput) {
             this.updateOutput();
@@ -388,8 +392,10 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         const plainChars: string[] = [];
         const cipherChars: string[] = [];
         for (let i = 0; i < pta.length; i++) {
-            if (charset.indexOf(pta[i]) >= 0) {
-                plainChars.push(pta[i]);
+            const plainChar = pta[i];
+            const encodedChar = plainChar === 'J' ? 'I' : plainChar;
+            if (charset.includes(encodedChar)) {
+                plainChars.push(plainChar);
                 cipherChars.push(this.plainCt100(cta[i]));
             }
         }
@@ -520,7 +526,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         const qdata = this.analyzeQuote(this.state.cipherString)
         let testUsage = this.getTestUsage();
         let hint = this.minimizeString(this.state.hint);
-        const usedOnA = testUsage.includes(ITestType.aregional) || testUsage.includes(ITestType.astate);
+        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
         let text = ''
         let rangetext = ''
         let extra = ''
@@ -571,7 +577,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             }
         } else {
             range = 15
-            if (usedOnA) {
+            if (usedOnB) {
                 scaleFactor = 1.1
             }
             suggested = Math.round(scaleFactor * (qdata.unique * 2.5 + qdata.len))
@@ -600,7 +606,10 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         }
         return { suggested: suggested, min: min, max: max, text: text }
     }
-
+    /**
+     * Set the operation for the encoder type
+     * @param operation New operation type
+     */
     public setOperation(operation: IOperationType): boolean {
         const changed = super.setOperation(operation)
         if (this.state.operation === 'decode') {
@@ -608,6 +617,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         } else {
             this.guidanceURL = 'TestGuidance.html#Homophonic';
         }
+        this.checkCribAlphabets();
         return changed
     }
     /**
@@ -622,6 +632,8 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         this.setBlocksize(this.state.blocksize);
         this.setKeyword(this.state.keyword);
         this.setHint(this.state.hint);
+        this.setAlpabetsToReveal(this.state.alphabetsToReveal);
+        this.setCrib(this.state.crib);
     }
     public checkHint(): void {
         let emsg = ''
@@ -662,6 +674,103 @@ export class CipherHomophonicEncoder extends CipherEncoder {
 
     }
     /**
+     * Set the minimum number of alphabets revealed by the crib. Lowering it preserves existing slot assignments.
+     * @param alphabetsToReveal Minimum number of alphabets to reveal
+     * @returns Boolean indicating if the value actually changed
+     */
+    public setAlpabetsToReveal(alphabetsToReveal: number): boolean {
+        let changed = false;
+        let testUsage = this.getTestUsage();
+        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        let minAlphabets = usedOnB ? 3 : 2;
+        if (alphabetsToReveal < minAlphabets) {
+            alphabetsToReveal = minAlphabets;
+        } else if (alphabetsToReveal > 4) {
+            alphabetsToReveal = 4;
+        }
+        if (this.state.alphabetsToReveal !== alphabetsToReveal) {
+            this.state.alphabetsToReveal = alphabetsToReveal;
+            changed = true;
+        }
+        if (this.checkCribAlphabets()) {
+            changed = true;
+        }
+        return changed;
+    }
+    /**
+     * Sets the crib value (state.crib)
+     * @param crib new hint string
+     * @returns Boolean indicating if the value actually changed
+     */
+    public setCrib(crib: string): boolean {
+        let changed = super.setCrib(crib);
+        if (this.checkCribAlphabets()) {
+            changed = true;
+        }
+        return changed;
+    }
+    /**
+     * Validates that the crib has enough unique letters to satisfy the alphabetsToReveal requirement.
+     * @returns Boolean indicating if an update was made to the alphabet
+     */
+    public checkCribAlphabets(): boolean {
+        let changed = false;
+        let emsg = ''
+        if (this.state.operation !== 'crypt') {
+            this.setErrorMsg(emsg, 'criba');
+            return changed;
+        }
+        const crib = this.minimizeString(this.state.crib);
+        if (crib === '') {
+            emsg = 'Crib is empty.';
+        }
+        let cribpos = this.placeCrib();
+        if (emsg === '' && cribpos === undefined) {
+            emsg = 'Unable to place crib.';
+        }
+        if (emsg === '' && cribpos.criblen < this.state.alphabetsToReveal) {
+            emsg = `Crib is too short for the selected number of alphabets (${this.state.alphabetsToReveal}).`;
+        }
+        this.setErrorMsg(emsg, 'criba');
+        if (emsg !== '') {
+            return changed;
+        }
+        // Now check to see if the crib has enough unique letters to satisfy the alphabetsToReveal
+        this.updateRandom();
+        // Lets count how many unique random slots are used in the crib.  If there are not enough, we need to assign more random slots to the crib letters
+        const uniqueList: number[][] = [[], [], [], []];
+        for (let offset = 0; offset < cribpos.criblen; offset++) {
+            const index = cribpos.position + offset;
+            uniqueList[this.state.randomSlot[index]].push(index);
+        }
+        let uniqueCount = uniqueList.filter(a => a.length > 0).length;
+        while (uniqueCount < this.state.alphabetsToReveal) {
+            changed = true;
+            let slotToChange = -1;
+            for (let i = 0; i < uniqueList.length; i++) {
+                if (uniqueList[i].length > 1) {
+                    // Pick a random index from the list of indices that have this slot and remove it from the list
+                    const indexToChange = uniqueList[i][Math.floor(Math.random() * uniqueList[i].length)];
+                    uniqueList[i] = uniqueList[i].filter((index) => index !== indexToChange);
+                    // Now we need to find a new random slot that is not already used in the crib
+                    let newSlot = -1;
+                    while (newSlot === -1) {
+                        const candidateSlot = Math.floor(Math.random() * HOMOPHONE_COUNT);
+                        if (uniqueList[candidateSlot].length === 0) {
+                            newSlot = candidateSlot;
+                        }
+                    }
+                    // Reassign the index to the new slot
+                    uniqueList[newSlot].push(indexToChange);
+                    this.state.randomSlot[indexToChange] = newSlot;
+                    uniqueCount = uniqueList.filter(a => a.length > 0).length;
+                    break;
+                }
+            }
+        }
+        return changed;
+    }
+    /**
      * Update the output based on current state settings.  This propagates
      * All values to the UI
      */
@@ -680,6 +789,11 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         $('#crib').val(this.state.crib);
         $('#hint').val(this.state.hint);
         super.updateOutput();
+        const selectedAlphabetId = 'crib-alphabet-' + this.state.alphabetsToReveal;
+        $('.alphabets[id^="crib-alphabet-"]').each((_index, button) => {
+            const selected = button.id === selectedAlphabetId;
+            $(button).toggleClass('primary', selected).toggleClass('secondary', !selected);
+        });
         this.checkHint();
         this.checkDuplicateKeys();
         this.attachHandlers();
@@ -716,17 +830,26 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                 suggestButton
             )
         );
+        const testUsage = this.getTestUsage();
+        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const cribAlphabets = usedOnB ? [3, 4] : [2, 3, 4];
+        const cribAlphabetButtons = $(cribAlphabets.map((alphabet) =>
+            $('<a/>', {
+                type: 'button',
+                class: `button ${alphabet === this.state.alphabetsToReveal ? 'primary' : 'secondary'} tight rounded alphabets`,
+                id: 'crib-alphabet-' + alphabet,
+            }).text(alphabet)[0]
+        ));
         const suggestCribButton = $('<a/>', { type: "button", class: "button primary tight", id: "suggestcrib" }).text("Suggest Crib")
-
-        result.append(
-            JTFLabeledInput(
-                'Crib Text',
-                'text',
-                'crib',
-                this.state.crib,
-                'crib small-12 medium-12 large-12',
-                suggestCribButton
-            )
+        result.append(JTFLabeledInput(
+            'Crib Text',
+            'text',
+            'crib',
+            this.state.crib,
+            'crib small-12 medium-12 large-12',
+            suggestCribButton,
+            cribAlphabetButtons
+        )
         );
 
         const suggestHintButton = $('<a/>', { type: "button", class: "button primary tight", id: "suggesthint" }).text("Suggest Hint")
@@ -789,6 +912,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                     this.state.randomSlot.splice(cribpos.position, cribpos.criblen, ...saveSlots);
                 }
             }
+            this.checkCribAlphabets();
         }
         return changed;
     }
@@ -1951,7 +2075,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         const table = new JTTable({ class: 'ansblock shrink cell unstriped' });
         if (this.state.operation !== 'crypt') {
             let row: JTRow | undefined = undefined;
-            for (let i = 1; i <= 100; i++) {
+            for (let i = 1; i <= MAX_CIPHERTEXT_VALUE; i++) {
                 if ((i - 1) % ALPHABET_SIZE === 0) {
                     row = table.addHeaderRow();
                 }
@@ -2519,6 +2643,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                 availableSlots.push(i);
             }
         }
+        this.state.alphabetsToReveal = availableSlots.length;
         // Give every plaintext character a persistent random slot.
         this.state.randomSlot = [];
         this.updateRandom();
@@ -2530,6 +2655,8 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             this.state.randomSlot[cribInfo.position + offset] = cribSlots[offset];
         }
 
+        // And for good measure, make sure that we have the right number of alphabets revealed based on the crib we just placed.
+        this.checkCribAlphabets();
         $('#suggestCribDLG').foundation('close')
         this.updateOutput()
     }
@@ -2639,6 +2766,16 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             .on('click', (e) => {
                 this.useHint(e.target)
             })
+        $('.alphabets[id^="crib-alphabet-"]')
+            .off('click')
+            .on('click', (e) => {
+                const alphabet = Number(e.currentTarget.id.slice('crib-alphabet-'.length));
+                if (alphabet !== this.state.alphabetsToReveal) {
+                    this.markUndo('alphabet');
+                    this.setAlpabetsToReveal(alphabet);
+                    this.updateOutput();
+                }
+            });
         $('#hint')
             .off('input')
             .on('input', (e) => {

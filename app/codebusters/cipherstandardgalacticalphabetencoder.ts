@@ -251,8 +251,13 @@ export class CipherStandardGalacticAlphabetEncoder extends CipherEncoder {
             )
         )
         result.append(
+            $('<p/>').text('These correspond to the letters in the phrase'))
+        result.append(
+            $('<p/>').text('THE QUICK BROWN FOX'))
+        result.append(
+            $('<p/>').text('JUMPS OVER THE LAZY DOG.'))
+        result.append(
             $('<p/>').text(
-                'These correspond to the letters A-Z and the digits 0-9. ' +
                 'Write the letters under each symbol so that you know what they map to. ' +
                 'Look up each symbol from the cipher in the table and write the letter under the symbol.'
             )

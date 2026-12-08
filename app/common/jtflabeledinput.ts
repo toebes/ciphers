@@ -8,21 +8,23 @@
  * @param id Id of the input area for retrieving/setting data
  * @param value Initial value
  * @param sizeClass Any classes to apply to the base div for the area
- * @param parm1 Optional parameter for the field (slider left side text)
+ * @param parm1 Optional field content, such as select options or slider left-side text
  * @param parm2 Optional parameter for the field (slider right side text)
  * @returns A DOM element of the labeled string
  */
 export function JTFLabeledInput(
     title: string,
-    type: 'text' | 'number' | 'file' | 'textarea' | 'richtext' | 'checkbox' | 'checkboxr' | 'password' | 'readonly' | 'slider',
+    type: 'text' | 'number' | 'file' | 'textarea' | 'richtext' | 'checkbox' | 'checkboxr' | 'password' | 'readonly' | 'slider' | 'select',
     id: string,
     value: number | string | boolean,
     sizeClass: string,
-    parm1?: string | JQuery<HTMLElement>, // Used for slider left side
+    parm1?: string | JQuery<HTMLElement>,
     parm2?: string | JQuery<HTMLElement>, // Used for slider right side
 ): JQuery<HTMLElement> {
     const inputgroup = $('<div/>', { class: 'input-group' });
-    const label = $('<span/>', { class: 'input-group-label' }).text(title)
+    const label = (type === 'select'
+        ? $('<label/>', { class: 'input-group-label', for: id })
+        : $('<span/>', { class: 'input-group-label' })).text(title)
     if (type !== 'checkboxr') { label.appendTo(inputgroup); }
     if (type === 'richtext') {
         $('<div/>', {
@@ -63,6 +65,11 @@ export function JTFLabeledInput(
         if (type === 'checkboxr') {
             label.appendTo(inputgroup);
         }
+    } else if (type === 'select') {
+        $('<select/>', { id: id, class: 'input-group-field' })
+            .append(parm1)
+            .val(String(value))
+            .appendTo(inputgroup);
     } else if (type === 'readonly') {
         $('<p/>', {
             id: id,

@@ -1,7 +1,8 @@
-import { cloneObject } from '../common/ciphercommon';
-import { CipherHandler, IState, menuMode, toolMode } from '../common/cipherhandler';
+import { cloneObject, timestampToFriendly } from '../common/ciphercommon';
+import { CipherHandler, IState, ITest, ITestType, menuMode, testTypeNames, toolMode } from '../common/cipherhandler';
 import { ICipherType } from '../common/ciphertypes';
 import { JTFDialog } from '../common/jtfdialog';
+import { JTFLabeledInput } from '../common/jtflabeledinput';
 import { JTTable } from '../common/jttable';
 import { CipherTest, ITestState } from './ciphertest';
 import {
@@ -21,6 +22,14 @@ import {
     unshareCloudTest,
 } from './cloudstore';
 import { cloudPayloadToSource, sourceToCloudContent } from './cloudsync';
+
+const localTestSortKey = 'Codebusters-TestManager-Sort';
+const localTestSortColumns = [
+    { field: 'title', label: 'Title' },
+    { field: 'type', label: 'Test Type' },
+    { field: 'questions', label: 'Questions' },
+    { field: 'created', label: 'Created' },
+] as const;
 
 /**
  * CipherTestManage
@@ -43,6 +52,7 @@ export class CipherTestManage extends CipherTest {
     public state: ITestState = cloneObject(this.defaultstate) as IState;
     /* Boolean indicating that this is an active Scilympiad test */
     public isScilympiad: boolean = false;
+    public localTestTypeFilter: ITestType | 'all' = 'all';
 
     /** True once we've subscribed to cloud auth changes (subscribe only once). */
     cloudSubscribed = false;
@@ -91,6 +101,7 @@ export class CipherTestManage extends CipherTest {
         result.append(this.createDeleteTestDlg());
         return result;
     }
+
     /**
      * Create the hidden dialog used to confirm deleting a test
      */
@@ -178,32 +189,93 @@ export class CipherTestManage extends CipherTest {
     /**
      *
      */
-    public genTestList(): JQuery<HTMLElement> {
-        const result = $('<div/>', { class: 'testlist' });
+    /**
+     * Load local Test Manager rows and assign missing creation dates in storage order.
+     * @returns Visible local tests with their original storage indexes.
+     */
+    public getLocalTestRows(): { entry: number; test: ITest; type: string; questions: number }[] {
+        const rows: { entry: number; test: ITest; type: string; questions: number }[] = [];
         const testcount = this.getTestCount();
-        if (testcount === 0) {
-            result.append($('<h3>').text('No Tests Created Yet'));
-            return result;
-        }
-        const table = new JTTable({ class: 'cell shrink testlist' });
-        let row = table.addHeaderRow();
-        row.add('Action')
-            .add('Title')
-            .add('Questions');
-
-        let shown = 0;
-        for (let entry = 0; entry < testcount; entry++) {
+        let inferredDate = Date.UTC(2000, 0, 1);
+        for (let entry = testcount - 1; entry >= 0; entry--) {
             const test = this.getTestEntry(entry);
-            // Legacy cloud-linked entries in local storage are hidden here.
             if (isCloudId(test.cloudExtId)) {
                 continue;
             }
-            shown++;
-            row = table.addBodyRow();
-            let questioncount = test.count;
-            if (test.timed !== undefined && test.timed >= 0) {
-                questioncount++;
+            if (!Number.isFinite(test.createdAt)) {
+                test.createdAt = inferredDate;
+                test.legacyCreateDate = true;
+                this.storage.set(this.getTestName(entry), test);
             }
+            inferredDate = Math.min(inferredDate, test.createdAt) - 1;
+            rows.push({
+                entry,
+                test,
+                type: testTypeNames[test.testtype] ?? 'none',
+                questions: test.count + (test.timed >= 0 ? 1 : 0),
+            });
+        }
+        return rows;
+    }
+
+    /**
+     * Render the local Test Manager with its saved sort order and current type filter.
+     * @returns Test Manager list and controls.
+     */
+    public genTestList(): JQuery<HTMLElement> {
+        const result = $('<div/>', { class: 'testlist' });
+        const rows = this.getLocalTestRows();
+        if (rows.length === 0) {
+            result.append($('<h3>').text('No Tests Created Yet'));
+            return result;
+        }
+
+        const types = Array.from(new Map(rows.map(({ test, type }) => [test.testtype || ITestType.None, type])));
+        types.sort((a, b) => a[1].localeCompare(b[1]));
+        if (!types.some(([value]) => value === this.localTestTypeFilter)) {
+            this.localTestTypeFilter = 'all';
+        }
+        const options = $([
+            $('<option/>', { value: 'all' }).text('All test types')[0],
+            ...types.map(([value, type]) => $('<option/>', { value }).text(type)[0]),
+        ]);
+        result.append(JTFLabeledInput(
+            'Filter Tests by Type', 'select', 'local-test-type-filter', this.localTestTypeFilter, 'small-12', options
+        ));
+
+        const [storedField, storedDirection] = (this.storage.get(localTestSortKey) || '').split(':');
+        const sortColumn = localTestSortColumns.find(({ field }) => field === storedField);
+        const sortField = sortColumn?.field ?? 'created';
+        const descending = sortColumn === undefined || storedDirection === 'desc';
+        const visible = rows.filter(({ test }) => this.localTestTypeFilter === 'all' ||
+            (test.testtype || ITestType.None) === this.localTestTypeFilter);
+        visible.sort((a, b) => {
+            const comparison = sortField === 'title' ? a.test.title.localeCompare(b.test.title)
+                : sortField === 'type' ? a.type.localeCompare(b.type)
+                : sortField === 'questions' ? a.questions - b.questions
+                : a.test.createdAt - b.test.createdAt;
+            return (descending ? -comparison : comparison) || b.entry - a.entry;
+        });
+
+        const table = new JTTable({ class: 'cell shrink' });
+        const header = table.addHeaderRow().add('Action');
+        for (const { field, label } of localTestSortColumns) {
+            const active = field === sortField;
+            const direction = active && !descending ? 'desc' : 'asc';
+            const arrow = active ? (descending ? ' ▼' : ' ▲') : '';
+            header.add({
+                settings: active ? { 'aria-sort': descending ? 'descending' : 'ascending' } : {},
+                content: $('<button/>', {
+                    type: 'button',
+                    class: 'local-test-sort',
+                    'data-field': field,
+                    'data-direction': direction,
+                }).text(label + arrow),
+            });
+        }
+
+        for (const { entry, test, type, questions } of visible) {
+            const row = table.addBodyRow();
             const buttons = $('<div/>', { class: 'button-group rounded shrink' });
             buttons.append(
                 $('<a/>', {
@@ -272,11 +344,9 @@ export class CipherTestManage extends CipherTest {
 
             row.add(wrap)
                 .add(test.title)
-                .add(String(questioncount));
-        }
-        if (shown === 0) {
-            result.append($('<h3>').text('No Tests Created Yet'));
-            return result;
+                .add(type)
+                .add(String(questions))
+                .add(test.legacyCreateDate ? 'Unknown' : timestampToFriendly(test.createdAt, false));
         }
         result.append(table.generate());
         return result;
@@ -720,6 +790,24 @@ export class CipherTestManage extends CipherTest {
     }
     public attachHandlers(): void {
         super.attachHandlers();
+        $('.local-test-sort')
+            .off('click')
+            .on('click', (event) => {
+                const button = $(event.currentTarget);
+                const field = button.attr('data-field');
+                this.storage.set(localTestSortKey, field + ':' + button.attr('data-direction'));
+                $('.testlist').replaceWith(this.genTestList());
+                this.attachHandlers();
+                $('.local-test-sort[data-field="' + field + '"]').trigger('focus');
+            });
+        $('#local-test-type-filter')
+            .off('change')
+            .on('change', (event) => {
+                this.localTestTypeFilter = (event.currentTarget as HTMLSelectElement).value as ITestType | 'all';
+                $('.testlist').replaceWith(this.genTestList());
+                this.attachHandlers();
+                $('#local-test-type-filter').trigger('focus');
+            });
         $('.testedit')
             .off('click')
             .on('click', (e) => {

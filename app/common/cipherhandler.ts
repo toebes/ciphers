@@ -135,6 +135,10 @@ export const testTypeNames: { [key in keyof typeof ITestType]: string } = {
 export interface ITest {
     /** Title of the test */
     title: string;
+    /** Time the test was created, in milliseconds since the Unix epoch */
+    createdAt?: number;
+    /** Indicates that the creation timestamp was assigned from legacy storage order. */
+    legacyCreateDate?: boolean;
     /** Flag indicating to use custom test header */
     useCustomHeader: boolean;
     /** User specified info for test header instead of tournament header */
@@ -1573,7 +1577,7 @@ export class CipherHandler {
     }
     /**
      * Process the imported file
-     * @param reader File to process
+     * @param file File to process
      */
     public processImport(file: File): void {
         const reader = new FileReader();
@@ -1581,7 +1585,7 @@ export class CipherHandler {
         reader.onload = (e): void => {
             try {
                 const result = JSON.parse(e.target.result as string);
-                this.importXML(result);
+                this.importXML(result, file.lastModified);
                 $('#ImportFile').foundation('close');
             } catch (e) {
                 $('#xmlerr').text(`Not a valid import file: ${e}`).show();
@@ -1589,10 +1593,12 @@ export class CipherHandler {
         };
     }
     /**
-     * Process imported XML
+     * Process imported data.
+     * @param _data Parsed import data.
+     * @param _fallbackCreateDate Optional creation timestamp supplied with the import.
      */
     // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
-    public importXML(_data: any): void { }
+    public importXML(_data: any, _fallbackCreateDate?: number): void { }
     /**
      * Put up a dialog to select an XML file to import
      */

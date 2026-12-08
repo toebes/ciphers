@@ -104,8 +104,10 @@ export interface ITestState extends IState {
     test?: number;
     /** Show the solutions on the answers */
     sols?: string;
-    /** A URL to to import test date from on load */
+    /** A URL to import test data from on load */
     importURL?: string;
+    /** Optional YYYY-MM-DD creation date for tests imported through importURL */
+    CreateDate?: string;
     /** UID of the interactive test to run  */
     testID?: string;
     /** JWT for authenticating a user */
@@ -457,19 +459,37 @@ export class CipherTest extends CipherEncoder {
         return changed;
     }
     /**
-     * Import XML from a URL
+     * Import tests from the URL on the page, using CreateDate for undated tests if supplied.
      */
     public checkXMLImport(): void {
         if (this.state.importURL !== undefined) {
             if (this.state.importURL !== '') {
                 const url = this.state.importURL;
+                const fallbackCreateDate = this.parseImportCreateDate(this.state.CreateDate);
                 $.getJSON(url, (data) => {
-                    this.importXML(data);
+                    this.importXML(data, fallbackCreateDate);
                 }).fail(() => {
                     alert('Unable to load file ' + url);
                 });
             }
         }
+    }
+
+    /**
+     * Parse a URL import date as a local calendar date.
+     * @param value Date in YYYY-MM-DD format.
+     * @returns The timestamp at local midnight, or undefined for a missing or invalid date.
+     */
+    public parseImportCreateDate(value?: string): number | undefined {
+        if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            return undefined;
+        }
+        const [year, month, day] = value.split('-').map(Number);
+        const date = new Date(value + 'T00:00:00');
+        if (date.getFullYear() !== year || date.getMonth() + 1 !== month || date.getDate() !== day) {
+            return undefined;
+        }
+        return date.getTime();
     }
     /**
      * Create a new blank test
@@ -701,7 +721,17 @@ export class CipherTest extends CipherEncoder {
         $('.action-pane').hide();
     }
 
+    /**
+     * Save a test and assign a creation timestamp to a new local test if needed.
+     * @param entry Stored test index, or -1 to create a test.
+     * @param state Test to store.
+     * @returns Stored test index, or -1 if storage is unavailable.
+     */
     public setTestEntry(entry: number, state: ITest): number {
+        if (entry === -1 && !this.cloudEditMode && !Number.isFinite(state.createdAt)) {
+            state.createdAt = Date.now();
+            delete state.legacyCreateDate;
+        }
         const result = super.setTestEntry(entry, state);
         pushLinkedTest(this, result);
         return result;
@@ -869,6 +899,8 @@ export class CipherTest extends CipherEncoder {
         const testData = this.getTestEntry(test);
 
         testData.title = `DUP ${testData.title}`;
+        delete testData.createdAt;
+        delete testData.legacyCreateDate;
         testData.timed = this.duplicateFileEntry(testData.timed);
         testData.questions = testData.questions.map(
             entryId => this.duplicateFileEntry(entryId)
@@ -2010,11 +2042,12 @@ export class CipherTest extends CipherEncoder {
     }
 
     /**
-     * Process imported XML
-     * @param data XML for the test to import
+     * Import parsed test data and update the editor.
+     * @param data Parsed test data.
+     * @param fallbackCreateDate Creation timestamp to use for newly imported undated tests.
      */
-    public importXML(data: any): void {
-        this.processTestXML(data);
+    public importXML(data: any, fallbackCreateDate?: number): void {
+        this.processTestXML(data, true, false, false, fallbackCreateDate);
         this.updateOutput();
     }
     // tslint:disable-next-line:cyclomatic-complexity
@@ -2022,7 +2055,8 @@ export class CipherTest extends CipherEncoder {
         data: any,
         navigate = true,
         forceNewTest = false,
-        forceNewCiphers = false
+        forceNewCiphers = false,
+        fallbackCreateDate?: number
     ): number {
         let importedTest = -1;
         // Load in all the ciphers we know of so that we don't end up doing a duplicate
@@ -2179,6 +2213,10 @@ export class CipherTest extends CipherEncoder {
                     testnum = -1;
                 }
                 if (testnum === -1) {
+                    if (!Number.isFinite(newTest.createdAt) && Number.isFinite(fallbackCreateDate)) {
+                        newTest.createdAt = fallbackCreateDate;
+                        delete newTest.legacyCreateDate;
+                    }
                     testnum = this.setTestEntry(-1, newTest);
                 }
                 if (testnum !== -1) {

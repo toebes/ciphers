@@ -2266,6 +2266,23 @@ export class CipherHandler {
     }
 
     /**
+     * Check whether this question is used on any of the supplied test types.
+     * @param testTypes Test types to check.
+     * @returns Whether a test of one of those types uses this question.
+     */
+    public isUsedOnTestType(testTypes: readonly ITestType[]): boolean {
+        return testTypes.length > 0 && this.getTestUsage().some((testType) => testTypes.includes(testType));
+    }
+
+    /**
+     * Check whether this question is used on a Division A test.
+     * @returns Whether a Division A regional or state test uses this question.
+     */
+    public isUsedOnDivisionA(): boolean {
+        return this.isUsedOnTestType([ITestType.aregional, ITestType.astate]);
+    }
+
+    /**
      * Get the other test questions on the test we are working on.
      *
      */

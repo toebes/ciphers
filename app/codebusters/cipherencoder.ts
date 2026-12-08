@@ -2411,15 +2411,12 @@ export class CipherEncoder extends CipherHandler {
         if (questionType.homonyms !== undefined) {
             params.homonyms = questionType.homonyms
         }
-        if (this.state.testtype === ITestType.aregional ||
-            this.state.testtype === ITestType.astate) {
+        const testUsage = this.getTestUsage();
+        if (testUsage.includes(ITestType.aregional) || testUsage.includes(ITestType.astate)) {
             params.grade = [-Infinity, 5]
-        } else if (this.state.testtype === ITestType.bregional ||
-            this.state.testtype === ITestType.bstate) {
+        } else if (testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate)) {
             params.grade = [-Infinity, 8]
-
-        } else if (this.state.testtype === ITestType.cregional ||
-            this.state.testtype === ITestType.cstate) {
+        } else if (testUsage.includes(ITestType.cregional) || testUsage.includes(ITestType.cstate)) {
             params.grade = [-Infinity, 12]
         }
         const triedQuotes: UsedIdMap = {};

@@ -184,7 +184,7 @@ export class CipherAristocratEncoder extends CipherEncoder {
                 msg = "For a Patristocrat, you should use a non-random Alphabet Type to ensure that they can solve it."
             } else if (this.state.misspelled) {
                 msg = "When generating a misspelled cipher, you should use a non-random Alphabet Type to ensure that they can solve it."
-            } else if (this.state.points > 300) {
+            } else if (this.state.points > 300 && !this.isUsedOnDivisionA()) {
                 msg = "With a question this difficult,  you should consider using a non-random Alphabet Type to ensure that they can solve it."
             }
         }

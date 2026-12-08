@@ -527,9 +527,8 @@ export class CipherHomophonicEncoder extends CipherEncoder {
       */
     public genScoreRangeAndText(): suggestedData {
         const qdata = this.analyzeQuote(this.state.cipherString)
-        let testUsage = this.getTestUsage();
         let hint = this.minimizeString(this.state.hint);
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         let text = ''
         let rangetext = ''
         let extra = ''
@@ -640,8 +639,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
     }
     public checkHint(): void {
         let emsg = ''
-        const testUsage = this.getTestUsage();
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         if (this.state.operation === 'decode') {
             // Make sure all of the hint characters occur exactly once in the crib
             const hintText = this.minimizeString(this.state.hint)
@@ -683,8 +681,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
      */
     public setAlpabetsToReveal(alphabetsToReveal: number): boolean {
         let changed = false;
-        let testUsage = this.getTestUsage();
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         let minAlphabets = usedOnB ? 3 : 2;
         if (alphabetsToReveal < minAlphabets) {
             alphabetsToReveal = minAlphabets;
@@ -834,8 +831,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
                 suggestButton
             )
         );
-        const testUsage = this.getTestUsage();
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         const cribAlphabets = usedOnB ? [3, 4] : [2, 3, 4];
         const cribAlphabetButtons = $(cribAlphabets.map((alphabet) =>
             $('<a/>', {
@@ -2464,8 +2460,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         //   1) 2, 3 or 4 letters revealed (Division B doesn't get 2 letters)
         //   2) Which letters are revealed based on anagrams.  We can determine this early on.
         let output = $("#suggestCribOpts");
-        const testUsage = this.getTestUsage();
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         const keystring = this.minimizeString(this.state.keyword)
 
 
@@ -2560,8 +2555,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
     }
     public genHintSuggestions(): void {
         let output = $("#suggestHintOpts");
-        const testUsage = this.getTestUsage();
-        const usedOnB = testUsage.includes(ITestType.bregional) || testUsage.includes(ITestType.bstate);
+        const usedOnB = this.isUsedOnTestType([ITestType.bregional, ITestType.bstate]);
         const keystring = this.minimizeString(this.state.keyword)
 
         let msgDiv = $('<div/>', { id: 'hintmsg' })

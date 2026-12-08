@@ -337,8 +337,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
       */
     public genScoreRangeAndText(): suggestedData {
         const qdata = this.analyzeQuote(this.state.cipherString)
-        let testUsage = this.getTestUsage();
-        const usedOnA = testUsage.includes(ITestType.aregional) || testUsage.includes(ITestType.astate);
+        const usedOnA = this.isUsedOnDivisionA();
         let text = ''
         let rangetext = ''
         let extra = ''

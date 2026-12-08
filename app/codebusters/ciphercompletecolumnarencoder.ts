@@ -864,8 +864,7 @@ export class CipherCompleteColumnarEncoder extends CipherEncoder {
             //  Division C Regional:  Up to 9 columns, crib no shorter than columns - 1.
             //  Division C State:  Up to 11 columns, crib no shorter than columns - 3.
             let errorMessage = '';
-            const testUsage = this.getTestUsage();
-            const usedOnCState = testUsage.includes(ITestType.cstate) || testUsage.includes(ITestType.None);
+            const usedOnCState = this.isUsedOnTestType([ITestType.cstate, ITestType.None]);
             const spacelessCrib = this.minimizeString(this.state.crib);
 
             if ((testType === ITestType.bregional || testType === ITestType.bstate || testType === ITestType.cregional) &&
@@ -920,10 +919,7 @@ export class CipherCompleteColumnarEncoder extends CipherEncoder {
     public setColumns(columns: number, onRestore: boolean = true): boolean {
         let changed = false;
 
-        const testUsage = this.getTestUsage();
-        const usedOnC = testUsage.includes(ITestType.cstate) ||
-            testUsage.includes(ITestType.cregional) ||
-            testUsage.includes(ITestType.None);
+        const usedOnC = this.isUsedOnTestType([ITestType.cstate, ITestType.cregional, ITestType.None]);
 
         let maxColumns = usedOnC ? MAX_COLUMNS_C : MAX_COLUMNS_B;
 
@@ -1730,8 +1726,7 @@ export class CipherCompleteColumnarEncoder extends CipherEncoder {
     public genAnswer(testType: ITestType): JQuery<HTMLElement> {
         const result = $('<div/>' /*, { class: 'grid-x' }*/);
 
-        const testUsage = this.getTestUsage();
-        const usedOnCState = testUsage.includes(ITestType.cstate) || testUsage.includes(ITestType.None);
+        const usedOnCState = this.isUsedOnTestType([ITestType.cstate, ITestType.None]);
 
         let errorMessage = '';
         const spacelessCrib = this.minimizeString(this.state.crib);

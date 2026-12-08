@@ -402,15 +402,6 @@ export class CipherTableEncoder extends CipherEncoder {
     }
 
     /**
-     * Checks if the cipher is used on Division A
-     * @returns True if used on Division A, false otherwise
-     */
-    public isUsedOnDivisionA() {
-        let testUsage = this.getTestUsage();
-        const usedOnA = testUsage.includes(ITestType.aregional) || testUsage.includes(ITestType.astate);
-        return usedOnA;
-    }
-    /**
      * Generate the HTML to display the answer for a cipher
      */
     public genAnswer(testType: ITestType): JQuery<HTMLElement> {

@@ -222,8 +222,8 @@ export class QuestionTypes {
         },
         {
             title: "Standard Galactic Alphabet",
-            guidance: '[20-30 Characters]',
-            len: [20, 30],
+            guidance: '[30-50 Characters]',
+            len: [30, 50],
             group: 3, weight: 0.5, cipherType: ICipherType.StandardGalacticAlphabet,
         },
         {

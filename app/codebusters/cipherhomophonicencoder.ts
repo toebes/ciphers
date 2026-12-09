@@ -2730,7 +2730,7 @@ export class CipherHomophonicEncoder extends CipherEncoder {
             }))
             .append($('<em/>').text('Impossible'));
         const buttons = $('<div/>', { class: 'expanded button-group' })
-            .append($('<button/>', { id: 'homophonic-randomize-apply', class: 'button', type: 'button' }).text('Randomize'))
+            .append($('<button/>', { id: 'homophonic-randomize-apply', class: 'button', type: 'button' }).text('Use'))
             .append($('<button/>', { class: 'secondary button', type: 'button', 'data-close': '' }).text('Cancel'));
         const content = $('<div/>')
             .append($('<div/>', { id: 'homophonic-randomize-preview', class: 'callout primary table-scroll' }))

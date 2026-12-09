@@ -45,6 +45,11 @@ const localTestSortColumns = [
 export class CipherTestManage extends CipherTest {
     public activeToolMode: toolMode = toolMode.codebusters;
 
+    constructor() {
+        super();
+        this.cmdButtons.push({ title: 'Delete All Tests', color: 'alert', id: 'deletealltests' });
+    }
+
     public defaultstate: ITestState = {
         cipherString: '',
         cipherType: ICipherType.Test,
@@ -99,7 +104,32 @@ export class CipherTestManage extends CipherTest {
         const result = super.createMainMenu();
         result.append(this.createShareDlg());
         result.append(this.createDeleteTestDlg());
+        result.append(this.createDeleteAllTestsDlg());
         return result;
+    }
+
+    /**
+     * Create the hidden dialog used to confirm deleting all locally stored tests.
+     */
+    private createDeleteAllTestsDlg(): JQuery<HTMLElement> {
+        const dlgContents = $('<div/>', {
+            class: 'callout alert',
+        })
+            .append($('<h4/>').text('DANGER: This operation cannot be undone.'))
+            .append($('<p/>').append($('<strong/>', { id: 'delalltestq' })))
+            .append($('<p/>').text('If you want to make a backup of your tests first, you can use the Export Tests button.'))
+            .append(
+                $('<label/>', { for: 'delalltestconfirm' })
+                    .append($('<input/>', { id: 'delalltestconfirm', type: 'checkbox' }))
+                    .append(' I understand that all locally stored tests will be deleted and I have backed up the tests I want to keep.')
+            );
+        return JTFDialog(
+            'delalltestdlg',
+            'Delete All Tests',
+            dlgContents,
+            'okdelalltests',
+            'Yes, Delete All Tests'
+        );
     }
 
     /**
@@ -139,6 +169,67 @@ export class CipherTestManage extends CipherTest {
         $('#okdeltest').removeAttr('disabled');
         $('#deltestdlg').foundation('open');
     }
+
+    /**
+     * Remove all locally stored tests without affecting online cloud tests.
+     * @returns True when the local test entries were removed.
+     */
+    public deleteAllTests(): boolean {
+        if (!this.storage.isAvailable()) {
+            alert('Unable to delete tests, local storage not defined.');
+            return false;
+        }
+        const testCount = this.getTestCount();
+        for (let entry = 0; entry < testCount; entry++) {
+            this.storage.remove(this.getTestName(entry));
+        }
+        const error = this.setTestCount(0);
+        if (error !== '') {
+            alert(error);
+            return false;
+        }
+        this.updateOutput();
+        return true;
+    }
+
+    /**
+     * Open the guarded confirmation dialog for deleting all locally stored tests.
+     */
+    public gotoDeleteAllTests(): void {
+        const testCount = this.getTestCount();
+        if (testCount <= 0) {
+            return;
+        }
+
+        const checkbox = $('#delalltestconfirm');
+        const confirmButton = $('#okdelalltests');
+        checkbox.prop('checked', false);
+        confirmButton.attr('disabled', 'true');
+        const testWord = testCount === 1 ? 'test' : 'tests';
+        $('#delalltestq').text(`This will permanently delete all ${testCount} locally stored ${testWord}.`);
+        checkbox
+            .off('change')
+            .on('change', () => {
+                if (checkbox.prop('checked')) {
+                    confirmButton.removeAttr('disabled');
+                } else {
+                    confirmButton.attr('disabled', 'true');
+                }
+            });
+        confirmButton
+            .off('click')
+            .on('click', (event) => {
+                event.preventDefault();
+                if (!checkbox.prop('checked')) {
+                    return;
+                }
+                if (this.deleteAllTests()) {
+                    $('#delalltestdlg').foundation('close');
+                }
+            });
+        $('#delalltestdlg').foundation('open');
+    }
+
     /**
      * Add the hidden Sign In entry point for coaches.  The button is only
      * visible while the reveal key (Ctrl, or Option on a Mac) is held.
@@ -252,8 +343,8 @@ export class CipherTestManage extends CipherTest {
         visible.sort((a, b) => {
             const comparison = sortField === 'title' ? a.test.title.localeCompare(b.test.title)
                 : sortField === 'type' ? a.type.localeCompare(b.type)
-                : sortField === 'questions' ? a.questions - b.questions
-                : a.test.createdAt - b.test.createdAt;
+                    : sortField === 'questions' ? a.questions - b.questions
+                        : a.test.createdAt - b.test.createdAt;
             return (descending ? -comparison : comparison) || b.entry - a.entry;
         });
 
@@ -790,6 +881,11 @@ export class CipherTestManage extends CipherTest {
     }
     public attachHandlers(): void {
         super.attachHandlers();
+        $('#deletealltests')
+            .off('click')
+            .on('click', () => {
+                this.gotoDeleteAllTests();
+            });
         $('.local-test-sort')
             .off('click')
             .on('click', (event) => {

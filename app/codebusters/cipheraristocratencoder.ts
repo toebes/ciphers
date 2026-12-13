@@ -556,9 +556,10 @@ export class CipherAristocratEncoder extends CipherEncoder {
     /**
      * Rank contiguous Patristocrat hints that reveal four or five distinct mappings.
      * @param plaintext Plaintext normalized to the cipher's character set.
+     * @param placement Optionally restrict suggestions to the start or end of the quote.
      * @returns Hint suggestions ordered from easiest to hardest.
      */
-    public getPatristocratHintSuggestions(plaintext: string): IPatristocratHintSuggestion[] {
+    public getPatristocratHintSuggestions(plaintext: string, placement?: 'start' | 'end'): IPatristocratHintSuggestion[] {
         const frequency = new Map<string, number>();
         for (const letter of plaintext) {
             frequency.set(letter, (frequency.get(letter) ?? 0) + 1);
@@ -572,7 +573,8 @@ export class CipherAristocratEncoder extends CipherEncoder {
         const suggestions: IPatristocratHintSuggestion[] = [];
         const seen = new Set<string>();
 
-        for (let start = 0; start < plaintext.length; start++) {
+        const startLimit = placement === 'start' ? Math.min(1, plaintext.length) : plaintext.length;
+        for (let start = 0; start < startLimit; start++) {
             const letters = new Set<string>();
             let coverage = 0;
             let keywordMappings = 0;
@@ -582,29 +584,41 @@ export class CipherAristocratEncoder extends CipherEncoder {
                 if (!replacement) {
                     break;
                 }
-                if (letters.has(letter)) {
-                    continue;
+                const newMapping = !letters.has(letter);
+                if (newMapping) {
+                    letters.add(letter);
+                    coverage += frequency.get(letter);
+                    if (plaintextKey.includes(letter) || ciphertextKey.includes(replacement)) {
+                        keywordMappings++;
+                    }
                 }
-                letters.add(letter);
-                coverage += frequency.get(letter);
-                if (plaintextKey.includes(letter) || ciphertextKey.includes(replacement)) {
-                    keywordMappings++;
+                if (letters.size > 5) {
+                    break;
                 }
-                if (letters.size >= 4) {
+                if (letters.size >= 4 && (placement === 'end' ? end === plaintext.length - 1 : newMapping)) {
                     const text = plaintext.slice(start, end + 1);
-                    if (!seen.has(text)) {
+                    // Selecting a hint uses its first occurrence in the quote.
+                    if (!seen.has(text) && (placement !== 'end' || (start > 0 && plaintext.indexOf(text) === start))) {
                         seen.add(text);
                         suggestions.push({ text, position: start + 1, mappings: letters.size, coverage, keywordMappings });
                     }
                 }
-                if (letters.size === 5) {
+                if (letters.size === 5 && placement !== 'end') {
                     break;
                 }
             }
         }
-        return suggestions.sort((a, b) =>
-            a.keywordMappings - b.keywordMappings || b.coverage - a.coverage || a.text.length - b.text.length
-        );
+        suggestions.sort(this.comparePatristocratHints);
+        if (placement === 'end') {
+            return suggestions.filter((suggestion, index) =>
+                suggestions.findIndex((entry) => entry.mappings === suggestion.mappings) === index
+            );
+        }
+        return suggestions;
+    }
+
+    private comparePatristocratHints(a: IPatristocratHintSuggestion, b: IPatristocratHintSuggestion): number {
+        return a.keywordMappings - b.keywordMappings || b.coverage - a.coverage || a.text.length - b.text.length;
     }
 
     /**
@@ -620,24 +634,44 @@ export class CipherAristocratEncoder extends CipherEncoder {
             const easierEnd = Math.ceil(suggestions.length / 3);
             const harderStart = suggestions.length - Math.floor((suggestions.length + 1) / 3);
             const rowsPerColumn = 5;
+            const starts = this.getPatristocratHintSuggestions(plaintext, 'start');
+            const ends = this.getPatristocratHintSuggestions(plaintext, 'end');
             const groups = [
                 { difficulty: 'Easy', color: 'plain', entries: suggestions.slice(0, Math.min(rowsPerColumn, easierEnd)) },
                 { difficulty: 'Medium', color: 'warning', entries: suggestions.slice(easierEnd, Math.min(easierEnd + rowsPerColumn, harderStart)) },
                 { difficulty: 'Hardest', color: 'alert', entries: suggestions.slice(Math.max(harderStart, suggestions.length - rowsPerColumn)) },
             ];
+            const makeButton = (suggestion: IPatristocratHintSuggestion, difficulty: string, color: string): JQuery<HTMLElement> => {
+                const { text, position, mappings, coverage, keywordMappings } = suggestion;
+                const description = `${difficulty}: ${mappings} mappings, ${coverage} letters revealed, ${keywordMappings} keyword mappings. Starts at position ${position}.`;
+                return $('<button/>', {
+                    type: 'button', class: `button small rounded patristocrat-hint-use ${color}`, value: text,
+                    title: description,
+                    'aria-label': `Use hint ${text}. ${description}`,
+                }).css({ display: 'block', marginInline: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' })
+                    .text(`${text} (${mappings}/${coverage}/${keywordMappings})`);
+            };
             const grid = $('<div/>', { class: 'grid-x grid-padding-x' }).appendTo(output);
+            for (const { label, entries } of [{ label: 'Start of quote', entries: starts }, { label: 'End of quote', entries: ends }]) {
+                if (entries.length === 0) {
+                    continue;
+                }
+                const row = $('<div/>', { class: 'cell small-12' }).appendTo(grid);
+                const cells = $('<div/>', { class: 'grid-x grid-padding-x align-middle' }).appendTo(row);
+                cells.append($('<h4/>', { class: 'cell small-4 text-center' }).text(label));
+                for (const suggestion of entries) {
+                    const existingRank = suggestions.findIndex((entry) => entry.text === suggestion.text);
+                    const rank = existingRank >= 0 ? existingRank
+                        : suggestions.findIndex((entry) => this.comparePatristocratHints(suggestion, entry) <= 0);
+                    const { difficulty, color } = groups[rank < 0 || rank >= harderStart ? 2 : rank >= easierEnd ? 1 : 0];
+                    $('<div/>', { class: 'cell small-4' }).append(makeButton(suggestion, difficulty, color)).appendTo(cells);
+                }
+            }
             for (const { difficulty, color, entries } of groups) {
                 const column = $('<div/>', { class: 'cell small-4 text-center' }).appendTo(grid);
                 column.append($('<h4/>').text(difficulty));
                 for (const suggestion of entries) {
-                    const { text, position, mappings, coverage, keywordMappings } = suggestion;
-                    const description = `${difficulty}: ${mappings} mappings, ${coverage} letters revealed, ${keywordMappings} keyword mappings. Starts at position ${position}.`;
-                    column.append($('<button/>', {
-                        type: 'button', class: `button small rounded patristocrat-hint-use ${color}`, value: text,
-                        title: description,
-                        'aria-label': `Use hint ${text}. ${description}`,
-                    }).css({ display: 'block', marginInline: 'auto', maxWidth: '100%', overflowWrap: 'anywhere' })
-                        .text(`${text} (${mappings}/${coverage}/${keywordMappings})`));
+                    column.append(makeButton(suggestion, difficulty, color));
                 }
             }
         }

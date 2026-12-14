@@ -1538,7 +1538,7 @@ export class CipherEncoder extends CipherHandler {
                     }
                     if (e.testid !== lastTestId) {
                         const test = this.getTestEntry(e.testid);
-                        duplicateKeysHTML += `${extra}<a class='chkmod' href='TestGenerator.html?test=${e.testid}'>${test.title}</a>`
+                        duplicateKeysHTML += `${extra}<a class='chkmod' href='${this.withCloudEditParam('TestGenerator.html?test=' + String(e.testid))}'>${test.title}</a>`
                         extra = ' ';
                         lastTestId = e.testid;
                     }

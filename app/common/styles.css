@@ -356,6 +356,12 @@ button.ban {
     margin-right: 5px;
 }
 
+.quesinfo {
+    font-style: italic;
+    color: darkgreen;
+    font-weight: bold;
+}
+
 .usetxt:not(:last-child) {
     border-bottom: 1px solid grey;
     margin-bottom: 4px;

@@ -1468,7 +1468,24 @@ export class CipherEncoder extends CipherHandler {
                     "soltext",
                 ] as const;
 
+                // Aristocrat family ciphers keep their keywords in the saved state even
+                // after switching to a random alphabet, so ignore any keyword the
+                // selected encoding does not actually use.
+                const isAristocratFamily =
+                    state.cipherType === ICipherType.Aristocrat ||
+                    state.cipherType === ICipherType.Patristocrat ||
+                    state.cipherType === ICipherType.Xenocrypt;
+                const encodeType = state.encodeType ?? 'random';
+
                 for (const field of fieldsToCheck) {
+                    if (isAristocratFamily) {
+                        if (field === 'keyword' && encodeType === 'random') {
+                            continue;
+                        }
+                        if (field === 'keyword2' && encodeType !== 'k4') {
+                            continue;
+                        }
+                    }
                     const rawValue = this.minimizeString(state[field]);
                     if (!rawValue) continue;
 

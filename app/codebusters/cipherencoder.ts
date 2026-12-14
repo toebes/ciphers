@@ -2926,6 +2926,10 @@ export class CipherEncoder extends CipherHandler {
             .on('input', (e) => {
                 const points = Number($(e.target).val());
                 this.setPoints(points)
+            })
+            .off('wheel')
+            .on('wheel', (e) => {
+                $(e.target).trigger('blur');
             });
         $('#spbonus')
             .off('change')

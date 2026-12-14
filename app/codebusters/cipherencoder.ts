@@ -115,7 +115,7 @@ export class CipherEncoder extends CipherHandler {
     // String to hold search text for suggested questions
     private questionSearchText = '';
 
-    private plainQuestionOptions: string[] = [];
+    protected plainQuestionOptions: string[] = [];
     public setFileEntry(entry: number, state: IState): number {
         const result = super.setFileEntry(entry, state);
         pushForQuestion(this, result);
@@ -2075,7 +2075,7 @@ export class CipherEncoder extends CipherHandler {
      * @param values map containing values for the tokens in the template.
      * @private
      */
-    private fillTemplate(template: string, values: Record<string, string>): string {
+    protected fillTemplate(template: string, values: Record<string, string>): string {
         return template.replace(/\$\{([^}]+)\}/g, (_, key) => {
             const trimmedKey = key.trim();
             if (values[trimmedKey] !== undefined) return values[trimmedKey];

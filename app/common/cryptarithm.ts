@@ -2125,18 +2125,19 @@ export function cryptarithmProductSearch(factorA: string, factorB: string, produ
 }
 
 /**
- * Build the long division cryptarithm string (A/B=Q-P1=R1-P2...) for an exact
- * division dividend = divisor * quotient.
+ * Build the long division cryptarithm string (A/B=Q-P1=R1-P2...=R) for
+ * dividend = divisor * quotient + remainder.  The final line is the remainder,
+ * which is the letter for zero when the division is exact.
  * @param dividend Dividend value
  * @param divisor Divisor value
- * @param quotient Quotient value
+ * @param quotient Quotient value (the whole number part of dividend / divisor)
  * @param digitToLetter String where the letter at index N is the letter for digit N
  * @param base Number base to work in
  * @returns The problem string, or undefined if the numbers don't produce a
  *          clean canonical long division layout
  */
 export function buildDivisionProblemString(dividend: number, divisor: number, quotient: number, digitToLetter: string, base: number = 10): string {
-    if (divisor * quotient !== dividend || quotient < base) {
+    if (divisor <= 0 || divisor * quotient > dividend || dividend - divisor * quotient >= divisor || quotient < base) {
         return undefined;
     }
     const L = (val: number): string => {
@@ -2176,24 +2177,24 @@ export function buildDivisionProblemString(dividend: number, divisor: number, qu
             result += "=" + L(rem);
         }
     }
-    if (rem !== 0) {
-        return undefined;
-    }
+    // Show the remainder below the final subtraction
+    result += "=" + L(rem);
     return result;
 }
 
 /**
- * Build the square root cryptarithm string (√RA'DI'CA'ND=RT-...)
- * for an exact square radicand = root * root.
- * @param radicand Radicand value (a perfect square)
- * @param root Square root value
+ * Build the square root cryptarithm string (√RA'DI'CA'ND=RT-...=R) for
+ * radicand = root * root + remainder.  The final line is the remainder, which
+ * is the letter for zero when the radicand is a perfect square.
+ * @param radicand Radicand value
+ * @param root Square root value (the whole number part of the square root)
  * @param digitToLetter String where the letter at index N is the letter for digit N
  * @param base Number base to work in
  * @returns The problem string, or undefined if the numbers don't produce a
  *          clean layout
  */
 export function buildSquareRootProblemString(radicand: number, root: number, digitToLetter: string, base: number = 10): string {
-    if (root * root !== radicand || root < base) {
+    if (root * root > radicand || (root + 1) * (root + 1) <= radicand || root < base) {
         return undefined;
     }
     const L = (val: number): string => {
@@ -2256,24 +2257,24 @@ export function buildSquareRootProblemString(radicand: number, root: number, dig
             result += "=" + L(acc);
         }
     }
-    if (acc !== 0) {
-        return undefined;
-    }
+    // Show the remainder below the final subtraction
+    result += "=" + L(acc);
     return result;
 }
 
 /**
- * Build the cube root cryptarithm string (∛RAD'ICA'ND=RT-...)
- * for an exact cube radicand = root * root * root.
- * @param radicand Radicand value (a perfect cube)
- * @param root Cube root value
+ * Build the cube root cryptarithm string (∛RAD'ICA'ND=RT-...=R) for
+ * radicand = root * root * root + remainder.  The final line is the remainder,
+ * which is the letter for zero when the radicand is a perfect cube.
+ * @param radicand Radicand value
+ * @param root Cube root value (the whole number part of the cube root)
  * @param digitToLetter String where the letter at index N is the letter for digit N
  * @param base Number base to work in
  * @returns The problem string, or undefined if the numbers don't produce a
  *          clean layout
  */
 export function buildCubeRootProblemString(radicand: number, root: number, digitToLetter: string, base: number = 10): string {
-    if (root * root * root !== radicand || root < base) {
+    if (root * root * root > radicand || (root + 1) * (root + 1) * (root + 1) <= radicand || root < base) {
         return undefined;
     }
     const L = (val: number): string => {
@@ -2338,9 +2339,8 @@ export function buildCubeRootProblemString(radicand: number, root: number, digit
             result += "=" + L(acc);
         }
     }
-    if (acc !== 0) {
-        return undefined;
-    }
+    // Show the remainder below the final subtraction
+    result += "=" + L(acc);
     return result;
 }
 

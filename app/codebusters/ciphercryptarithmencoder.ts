@@ -73,6 +73,9 @@ interface numericSearchState {
     nonzero: BoolMap            // Letters which can't be zero (leading letters)
     leaves: number              // Number of complete assignments processed
     tally: { [index: string]: { count: number, mapping: NumberMap } }  // Result word solution counts
+    remainder: boolean          // Searching for problems with a nonzero remainder (÷, √ and ∛)
+    candidates: { z: string, mapping: NumberMap }[]  // Random sample of remainder problem candidates
+    candidateCount: number      // Number of remainder candidates seen (for the random sample)
 }
 /**
  * This template identifies what a parsed string would execute as
@@ -206,6 +209,9 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
     public numword2 = '';
     /** Operator selected for the numeric search */
     public numop: numericKindId = 'mul';
+    public numremainder = false;
+    public readonly numericCandidateCap = 3000;
+    public readonly numericRemainderSamples = 100;
     /** Which generator is shown: false for +/-, true for the * / √ one */
     public numericGenMode = false;
     private searchTimer: NodeJS.Timeout = undefined;
@@ -395,11 +401,8 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
         $('#numword1').val(this.numword1);
         $('#numword2').val(this.numword2);
         $('#numop').val(this.numop);
-        if (this.numop === 'sqrt' || this.numop === 'cbrt') {
-            $('#numword2grp').hide()
-        } else {
-            $('#numword2grp').show()
-        }
+        $('#numrem').prop('checked', this.numremainder);
+        this.showNumericOpFields();
 
         this.showMapping(false);
 
@@ -522,11 +525,63 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
 
         this.setErrorMsg(msg, 'vq', sampleLink);
     }
+    /**
+     * Suggest question text for a cryptarithm.  A cryptarithm is a math problem
+     * with letters standing in for digits rather than an encoded quote, so this
+     * does not use the general quote templates.
+     *
+     * IMPORTANT NOTE:  Once these templates are in use, do not change their wording
+     * or punctuation, otherwise a question already used on a test won't be recognized.
+     * @returns whether qOptions was modified
+     */
     public addQuestionOptions(qOptions: string[], langtext: string, hinttext: string, fixedName: string, operationtext: string, operationtext2: string, cipherAorAn: string, warnlevel: string): boolean {
         const solValues = this.getSolValues()
         operationtext = ` What do the values ${this.genMonoText(solValues)} decode to?`;
-        return super.addQuestionOptions(qOptions, langtext, hinttext, fixedName, operationtext, operationtext2, cipherAorAn, warnlevel);
 
+        // Collect the question text already used on other questions
+        const usedQuestions: string[] = [];
+        for (const entry of this.getOtherTestQuestions()) {
+            usedQuestions.push(this.getFileEntry(entry).question);
+        }
+        const values: Record<string, string> = {
+            'fixedName': fixedName,
+            'operationtext': operationtext,
+            'solvalues': this.genMonoText(solValues),
+        };
+
+        const plainTemplates = [
+            'Solve this ${fixedName}.${operationtext}',
+            'Solve this ${fixedName} for the values ${solvalues}.',
+            'Solve the ${fixedName} below.${operationtext}',
+            'Solve the following ${fixedName} to decode the values ${solvalues}.',
+        ];
+        for (const questionTemplate of plainTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+                const question = this.fillTemplate(questionTemplate, values);
+                qOptions.push(question);
+                this.plainQuestionOptions.push(question);
+            }
+        }
+
+        const questionTemplates = [
+            'A math worksheet was found with this ${fixedName} on it.${operationtext}',
+            'Someone left this ${fixedName} on the whiteboard.${operationtext}',
+            'Your calculator display glitched and showed this ${fixedName}.${operationtext}',
+            'The math club hid the answer to their latest challenge in this ${fixedName}.${operationtext}',
+            'A substitute teacher left this ${fixedName} on the board for the class to solve.${operationtext}',
+            'Scribbled on the back of a receipt, you find this ${fixedName}.${operationtext}',
+            'While cleaning out a lab drawer, you find a scrap of paper with this ${fixedName} on it.${operationtext}',
+            'The puzzle corner of the school newspaper features this ${fixedName}.${operationtext}',
+            'A robot math tutor locked its answer key behind this ${fixedName}.${operationtext}',
+            'Your lab partner sent you this ${fixedName} as a challenge.${operationtext}',
+            'The combination to the science club safe is hidden in this ${fixedName}.${operationtext}',
+        ];
+        for (const questionTemplate of questionTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+                qOptions.push(this.fillTemplate(questionTemplate, values));
+            }
+        }
+        return true;
     }
     /**
      * Initializes the encoder.
@@ -1051,12 +1106,15 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
                         .append(opchoices))
                     .append($('<div/>', { id: 'numword2grp' })
                         .append(JTFLabeledInput('Word', 'text', 'numword2', this.numword2, 'auto')))
+                    .append($('<div/>', { id: 'numremgrp' })
+                        .append(JTFLabeledInput('Nonzero remainder', 'checkbox', 'numrem', this.numremainder, '')))
                     .append($('<a/>', { type: 'button', class: 'button primary tight findnumeric' }).text('Search'))
                 )
                 .append($('<div/>', { class: 'cell small-12 medium-7 large-8' })
                     .append($('<h4/>').text('Create'))
                     .append($('<p/>').text('Given two words, A and B, this searches the word list for a word C where A*B=C or A÷B=C has a unique solution.'))
                     .append($('<p/>').text('For √ and ∛, enter the word the root equals and it searches for a word B where √B = A or ∛B = A has a unique solution.'))
+                    .append($('<p/>').text('Check Nonzero remainder for ÷, √ and ∛ problems that leave a remainder.  For ÷ the result word is the whole number part of A÷B, and for the roots B is any word between the exact power of A and the next one.'))
                 )
             )
         )
@@ -1546,6 +1604,18 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
         }
     }
 
+    public showNumericOpFields(): void {
+        if (this.numop === 'sqrt' || this.numop === 'cbrt') {
+            $('#numword2grp').hide()
+        } else {
+            $('#numword2grp').show()
+        }
+        if (this.numop === 'mul') {
+            $('#numremgrp').hide()
+        } else {
+            $('#numremgrp').show()
+        }
+    }
     /**
      * Start the iread.it style search: given the operand word(s) and the
      * operator, look for word list words z such that the cryptarithm
@@ -1618,6 +1688,9 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
                 nonzero: nonzero,
                 leaves: 0,
                 tally: {},
+                remainder: this.numremainder && op !== 'mul',
+                candidates: [],
+                candidateCount: 0,
             }
             this.findNumericProblems(state)
         })
@@ -1655,6 +1728,10 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
      */
     public processNumericLeaf(state: numericSearchState) {
         state.leaves++
+        if (state.remainder) {
+            this.processRemainderLeaf(state)
+            return
+        }
         const X = this.wordValue(state.w1, state.digitOf)
         let zval = 0
         if (state.op === 'mul') {
@@ -1690,44 +1767,139 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             letterOf[state.digitOf[c]] = c
         }
         for (const elem of patSet) {
-            // Skip words with a frequency of 1 to avoid the really obscure ones
-            if (elem[2] <= 1) {
-                continue
-            }
             const z = elem[0].toUpperCase()
-            if (z === state.w1 || z === state.w2 || z.match(/^[A-Z]+$/) === null) {
-                continue
-            }
-            let ok = true
-            for (let i = 0; i < digits.length; i++) {
-                const c = z.substring(i, i + 1)
-                const d = parseInt(digits.substring(i, i + 1), 10)
-                if (letterOf[d] !== undefined) {
-                    // The digit already belongs to an operand letter, so the
-                    // word must use that letter here
-                    if (letterOf[d] !== c) {
-                        ok = false
-                        break
-                    }
-                } else if (state.digitOf[c] !== undefined) {
-                    // The letter is taken by a different digit
-                    ok = false
-                    break
-                }
-            }
-            if (!ok) {
+            if (!this.numericWordFits(state, elem, z, digits, letterOf)) {
                 continue
             }
             const seen = state.tally[z]
             if (seen === undefined) {
-                const mapping: NumberMap = Object.assign({}, state.digitOf)
-                for (let i = 0; i < digits.length; i++) {
-                    mapping[z.substring(i, i + 1)] = parseInt(digits.substring(i, i + 1), 10)
-                }
-                state.tally[z] = { count: 1, mapping: mapping }
+                state.tally[z] = { count: 1, mapping: this.numericWordMapping(state, z, digits) }
             } else {
                 seen.count++
             }
+        }
+    }
+    /**
+     * Check whether a word list word can stand for a result value under the
+     * current digit assignment of the operand letters
+     * @param state Current search state
+     * @param elem Word list entry for the word
+     * @param z The word, in upper case
+     * @param digits Digits of the result value
+     * @param letterOf Operand letter currently assigned to each digit
+     * @returns true if the word fits
+     */
+    public numericWordFits(state: numericSearchState, elem: [string, number, number, number], z: string, digits: string, letterOf: string[]): boolean {
+        // Skip words with a frequency of 1 to avoid the really obscure ones
+        if (elem[2] <= 1) {
+            return false
+        }
+        if (z === state.w1 || z === state.w2 || z.match(/^[A-Z]+$/) === null) {
+            return false
+        }
+        for (let i = 0; i < digits.length; i++) {
+            const c = z.substring(i, i + 1)
+            const d = parseInt(digits.substring(i, i + 1), 10)
+            if (letterOf[d] !== undefined) {
+                // The digit already belongs to an operand letter, so the
+                // word must use that letter here
+                if (letterOf[d] !== c) {
+                    return false
+                }
+            } else if (state.digitOf[c] !== undefined) {
+                // The letter is taken by a different digit
+                return false
+            }
+        }
+        return true
+    }
+    /**
+     * Build the full letter to digit mapping for the operand words plus a
+     * result word that fits the current assignment
+     * @param state Current search state
+     * @param z Result word
+     * @param digits Digits of the result value
+     * @returns The combined mapping
+     */
+    public numericWordMapping(state: numericSearchState, z: string, digits: string): NumberMap {
+        const mapping: NumberMap = Object.assign({}, state.digitOf)
+        for (let i = 0; i < digits.length; i++) {
+            mapping[z.substring(i, i + 1)] = parseInt(digits.substring(i, i + 1), 10)
+        }
+        return mapping
+    }
+    /**
+     * Process one complete digit assignment for a remainder search.  Division
+     * looks up the whole number quotient of a division that leaves a remainder.
+     * A root has a whole range of radicands with a remainder, so it looks up
+     * each of them (or a random sample when there are too many to try them all).
+     * Every word that fits is kept as a candidate (a random sample of them when
+     * there are a lot) for the worked layout to be checked when the search ends.
+     */
+    public processRemainderLeaf(state: numericSearchState) {
+        const X = this.wordValue(state.w1, state.digitOf)
+        // Which letter each digit is currently assigned to
+        const letterOf: string[] = []
+        for (const c of state.letters) {
+            letterOf[state.digitOf[c]] = c
+        }
+        if (state.op === 'div') {
+            const Y = this.wordValue(state.w2, state.digitOf)
+            if (Y === 0 || X % Y === 0) {
+                return
+            }
+            this.collectRemainderWords(state, Math.floor(X / Y), letterOf)
+            return
+        }
+        const power = state.op === 'sqrt' ? 2 : 3
+        // Radicands from X^power + 1 through (X+1)^power - 1 leave a remainder
+        const lo = Math.pow(X, power) + 1
+        const span = Math.pow(X + 1, power) - lo
+        if (span <= this.numericRemainderSamples) {
+            for (let v = lo; v < lo + span; v++) {
+                this.collectRemainderWords(state, v, letterOf)
+            }
+        } else {
+            for (let i = 0; i < this.numericRemainderSamples; i++) {
+                this.collectRemainderWords(state, lo + Math.floor(Math.random() * span), letterOf)
+            }
+        }
+    }
+    /**
+     * Add every word list word which fits a result value as a remainder search
+     * candidate, keeping a uniform random sample once there are too many.
+     * @param state Current search state
+     * @param zval Result value (the quotient for ÷, the radicand for the roots)
+     * @param letterOf Operand letter currently assigned to each digit
+     */
+    public collectRemainderWords(state: numericSearchState, zval: number, letterOf: string[]) {
+        if (zval <= 0) {
+            return
+        }
+        const digits = String(zval)
+        if (digits.length > 14) {
+            return
+        }
+        const patSet = this.Frequent['en'][this.makeUniquePattern(digits, 1)]
+        if (patSet === undefined) {
+            return
+        }
+        for (const elem of patSet) {
+            const z = elem[0].toUpperCase()
+            if (!this.numericWordFits(state, elem, z, digits, letterOf)) {
+                continue
+            }
+            state.candidateCount++
+            // Reservoir sampling keeps an even sample of everything seen, and
+            // the mapping only gets built for the candidates that are kept
+            let slot = state.candidates.length
+            if (slot >= this.numericCandidateCap) {
+                slot = Math.floor(Math.random() * state.candidateCount)
+                if (slot >= this.numericCandidateCap) {
+                    continue
+                }
+            }
+            state.candidates[slot] = { z: z, mapping: this.numericWordMapping(state, z, digits) }
         }
     }
     /**
@@ -1747,7 +1919,8 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
         let steps = 0
         for (; ;) {
             // The individual steps are tiny, so only look at the clock occasionally
-            if ((++steps & 0x3FF) === 0 && new Date().getTime() >= endTime) {
+            // A remainder search does much more work for each assignment
+            if ((++steps & (state.remainder ? 0x7 : 0x3FF)) === 0 && new Date().getTime() >= endTime) {
                 break
             }
             const c = state.letters[state.depth]
@@ -1791,7 +1964,7 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             scale /= this.base
         }
         this.setSearchResult(
-            `${pct.toFixed(1)}% Complete - Searching for ${this.numericEquationText(state.w1, state.w2, state.op)} problems. ${Object.keys(state.tally).length} candidate words so far.`,
+            `${pct.toFixed(1)}% Complete - Searching for ${this.numericEquationText(state.w1, state.w2, state.op)} problems${state.remainder ? ' with a remainder' : ''}. ${state.remainder ? state.candidateCount : Object.keys(state.tally).length} candidate words so far.`,
             'secondary');
         this.searchTimer = setTimeout(() => { this.findNumericProblems(state) }, 1)
     }
@@ -1803,6 +1976,10 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
      */
     public finishNumericSearch(state: numericSearchState) {
         this.setSearching(false)
+        if (state.remainder) {
+            this.finishRemainderSearch(state)
+            return
+        }
         let found = 0
         let candidates = 0
         const uniques: string[] = []
@@ -1833,80 +2010,11 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             if (isRoot && seenValue[this.wordValue(state.w1, state.tally[z].mapping)] === true) {
                 continue
             }
-            // The problem gets put in as the full worked layout with all the
-            // intermediate steps filled in.  The work lines can use digits
-            // which aren't in the words, so those digits get unused letters
-            const tmap = state.tally[z].mapping
-            const assigned: string[] = []
-            for (const c in tmap) {
-                assigned[tmap[c]] = c
-            }
-            const fills = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((c) => tmap[c] === undefined)
-            let digitToLetter = ''
-            for (let d = 0; d < this.base; d++) {
-                digitToLetter += assigned[d] !== undefined ? assigned[d] : fills.shift()
-            }
-            const val1 = this.wordValue(state.w1, tmap)
-            let problemText: string
-            if (state.op === 'mul') {
-                problemText = buildMultiplicationProblemString(val1, this.wordValue(state.w2, tmap), digitToLetter, this.base)
-                if (problemText === undefined) {
-                    // No clean worked layout (such as a zero digit or single
-                    // letter multiplier), so use the plain equation
-                    problemText = `${state.w1}*${state.w2}=${z}`
-                }
-            } else if (state.op === 'div') {
-                problemText = buildDivisionProblemString(val1, this.wordValue(state.w2, tmap), this.wordValue(z, tmap), digitToLetter, this.base)
-                if (problemText === undefined) {
-                    // No clean worked long division (such as a zero digit or
-                    // single letter quotient), so use the plain equation
-                    problemText = `${state.w1}/${state.w2}=${z}`
-                }
-            } else if (state.op === 'sqrt') {
-                problemText = buildSquareRootProblemString(val1 * val1, val1, digitToLetter, this.base)
-            } else {
-                problemText = buildCubeRootProblemString(val1 * val1 * val1, val1, digitToLetter, this.base)
-            }
-            if (problemText === undefined) {
-                // The numbers don't make a clean worked root layout (such as
-                // a zero digit in the root), so pass on this one
+            if (!this.emitNumericProblem(state, z, state.tally[z].mapping)) {
                 continue
             }
-            // Double check the problem end to end with the regular solver,
-            // which also rates its difficulty
-            const parsed = parseCryptarithm(problemText, this.base)
-            const res = solveCryptarithm(parsed, this.base, 500000)
-            if (res.count !== 1) {
-                continue
-            }
-            // Use the solver's mapping so the letters the worked layouts add
-            // for their intermediate steps are included in the answer key
-            const mapping = res.mapping
-            const letterOf: string[] = []
-            for (const c in mapping) {
-                letterOf[mapping[c]] = c
-            }
-            let replacements = ''
-            for (let i = 0; i < this.base; i++) {
-                replacements += letterOf[i] === undefined ? '?' : letterOf[i]
-            }
-            const difficulty = difficulty_conv(res.backtracks)
-            const X = this.wordValue(state.w1, mapping)
-            const Z = this.wordValue(z, mapping)
-            let valueText: string
-            if (state.op === 'mul') {
-                valueText = `${X} × ${this.wordValue(state.w2, mapping)} = ${Z}`
-            } else if (state.op === 'div') {
-                valueText = `${X} ÷ ${this.wordValue(state.w2, mapping)} = ${Z}`
-            } else if (state.op === 'sqrt') {
-                valueText = `√${Z} = ${X}`
-            } else {
-                valueText = `∛${Z} = ${X}`
-            }
-            const displayText = `${this.numericEquationText(state.w1, state.w2, state.op, z)} [${valueText}] Difficulty:${difficulty}`
-            this.addFoundEntry(problemText, valueText, replacements, difficulty, '', displayText)
             if (isRoot) {
-                seenValue[X] = true
+                seenValue[this.wordValue(state.w1, state.tally[z].mapping)] = true
             }
             found++
         }
@@ -1928,6 +2036,155 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
     }
 
     /**
+     * Build the worked layout for a numeric search result, check that it has
+     * exactly one solution and add it to the list of found problems.
+     * @param state State structure for the search
+     * @param z Result word (the product, quotient or radicand)
+     * @param tmap Letter to digit mapping of the operand and result words
+     * @returns true if the problem was added
+     */
+    public emitNumericProblem(state: numericSearchState, z: string, tmap: NumberMap): boolean {
+        // The problem gets put in as the full worked layout with all the
+        // intermediate steps filled in.  The work lines can use digits
+        // which aren't in the words, so those digits get unused letters
+        const assigned: string[] = []
+        for (const c in tmap) {
+            assigned[tmap[c]] = c
+        }
+        const fills = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter((c) => tmap[c] === undefined)
+        let digitToLetter = ''
+        for (let d = 0; d < this.base; d++) {
+            digitToLetter += assigned[d] !== undefined ? assigned[d] : fills.shift()
+        }
+        const val1 = this.wordValue(state.w1, tmap)
+        const zval = this.wordValue(z, tmap)
+        let problemText: string
+        if (state.op === 'mul') {
+            problemText = buildMultiplicationProblemString(val1, this.wordValue(state.w2, tmap), digitToLetter, this.base)
+            if (problemText === undefined) {
+                // No clean worked layout (such as a zero digit or single
+                // letter multiplier), so use the plain equation
+                problemText = `${state.w1}*${state.w2}=${z}`
+            }
+        } else if (state.op === 'div') {
+            problemText = buildDivisionProblemString(val1, this.wordValue(state.w2, tmap), zval, digitToLetter, this.base)
+            if (problemText === undefined && !state.remainder) {
+                // No clean worked long division (such as a zero digit or
+                // single letter quotient), so use the plain equation.  That
+                // can't show a remainder, so remainder problems pass instead.
+                problemText = `${state.w1}/${state.w2}=${z}`
+            }
+        } else if (state.op === 'sqrt') {
+            problemText = buildSquareRootProblemString(zval, val1, digitToLetter, this.base)
+        } else {
+            problemText = buildCubeRootProblemString(zval, val1, digitToLetter, this.base)
+        }
+        if (problemText === undefined) {
+            // The numbers don't make a clean worked layout (such as a zero
+            // digit in the root), so pass on this one
+            return false
+        }
+        // Double check the problem end to end with the regular solver,
+        // which also rates its difficulty
+        const parsed = parseCryptarithm(problemText, this.base)
+        const res = solveCryptarithm(parsed, this.base, 500000)
+        if (res.count !== 1) {
+            return false
+        }
+        // Use the solver's mapping so the letters the worked layouts add
+        // for their intermediate steps are included in the answer key
+        const mapping = res.mapping
+        const letterOf: string[] = []
+        for (const c in mapping) {
+            letterOf[mapping[c]] = c
+        }
+        let replacements = ''
+        for (let i = 0; i < this.base; i++) {
+            replacements += letterOf[i] === undefined ? '?' : letterOf[i]
+        }
+        const difficulty = difficulty_conv(res.backtracks)
+        const X = this.wordValue(state.w1, mapping)
+        const Z = this.wordValue(z, mapping)
+        let valueText: string
+        let remainder = 0
+        if (state.op === 'mul') {
+            valueText = `${X} × ${this.wordValue(state.w2, mapping)} = ${Z}`
+        } else if (state.op === 'div') {
+            const Y = this.wordValue(state.w2, mapping)
+            remainder = X - Y * Z
+            valueText = `${X} ÷ ${Y} = ${Z}`
+        } else if (state.op === 'sqrt') {
+            remainder = Z - X * X
+            valueText = `√${Z} = ${X}`
+        } else {
+            remainder = Z - X * X * X
+            valueText = `∛${Z} = ${X}`
+        }
+        if (remainder !== 0) {
+            valueText += ` R ${remainder}`
+        }
+        let equationText = this.numericEquationText(state.w1, state.w2, state.op, z)
+        if (remainder !== 0) {
+            equationText += ' R ?'
+        }
+        const displayText = `${equationText} [${valueText}] Difficulty:${difficulty}`
+        this.addFoundEntry(problemText, valueText, replacements, difficulty, '', displayText)
+        return true
+    }
+    /**
+     * Every digit assignment has been tried for a remainder search.  Unlike an
+     * exact result, the result word alone doesn't pin down the problem (the
+     * remainder can be different), so check the full worked layout of each
+     * candidate with the solver until enough unique problems are found.
+     * @param state State structure for the completed search
+     */
+    public finishRemainderSearch(state: numericSearchState) {
+        const candidates = state.candidates
+        // Shuffle the candidates so the list samples the whole range of values
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1))
+            const t = candidates[i]
+            candidates[i] = candidates[j]
+            candidates[j] = t
+        }
+        const isRoot = state.op === 'sqrt' || state.op === 'cbrt'
+        // Only list each result word once, and for the roots only one word for
+        // each root value, to get a variety of digits in the list
+        const seenWord: BoolMap = {}
+        const seenValue: BoolMap = {}
+        // Checking the layouts takes time, so don't let it go on too long
+        const checkUntil = new Date().getTime() + 5000
+        let found = 0
+        let checked = 0
+        for (const candidate of candidates) {
+            if (found >= this.numericFoundCap || new Date().getTime() > checkUntil) {
+                break
+            }
+            const rootValue = this.wordValue(state.w1, candidate.mapping)
+            if (seenWord[candidate.z] === true || (isRoot && seenValue[rootValue] === true)) {
+                continue
+            }
+            checked++
+            if (this.emitNumericProblem(state, candidate.z, candidate.mapping)) {
+                seenWord[candidate.z] = true
+                if (isRoot) {
+                    seenValue[rootValue] = true
+                }
+                found++
+            }
+        }
+        this.attachHandlers();
+        const interval = (new Date().getTime()) - state.startTime
+        const equation = this.numericEquationText(state.w1, state.w2, state.op)
+        if (state.candidateCount === 0) {
+            this.setSearchResult(`Search Complete: no words in the word list make ${equation} with a remainder a valid cryptarithm.  Try different words.`, 'warning')
+        } else {
+            this.setSearchResult(`Search Complete: ${found} of ${checked} candidates checked give exactly one solution, out of ${state.candidateCount} candidates found (${(interval / 1000).toFixed(2)} Seconds)`, found > 0 ? 'success' : 'warning')
+        }
+        this.countHidden();
+    }
+
+    /**
      *
      * @param parsed Parsed Cryptarithm to generate output for
      * @returns HTML representation of output
@@ -1935,7 +2192,7 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
     public buildSolver(parsed: cryptarithmParsed, showanswer: boolean): JQuery<HTMLElement> {
         // We have built the lineitems array, now we just need to turn it into
         // a table (respecting the maxwidth)
-        let formulaTable = $("<table/>", { class: "cmath unstriped plain notiny" });
+        let formulaTable = $("<table/>", { class: "cmath crformula unstriped plain notiny" });
         let tbody = $("<tbody/>");
         for (let item of parsed.lineitems) {
             let tr = $("<tr/>");
@@ -2031,42 +2288,45 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
         let solution = $('<div/>')
         if (this.state.validmapping && this.state.soltext !== '') {
             let nonmapped = ""
-            // Build the mapping table
-            const anstable = new JTTable({
-                class: 'ansblock shrink cell unstriped',
-            });
-            // The top row is not needed for the tiny answer key
-            const toprow = anstable.addBodyRow({ class: "notiny" });
-            const bottomrow = anstable.addBodyRow();
-            for (let c of this.state.soltext.toUpperCase()) {
-                let v = this.state.mapping[c]
-                if (c === ' ') {
-                    toprow.add(' ')
-                    bottomrow.add({
-                        content: '&nbsp;',
-                    })
-                } else if (v === undefined) {
-                    if (c.toLowerCase() !== c) {
-                        nonmapped += c
-                    }
-                    toprow.add(c)
-                    bottomrow.add(c)
-                } else {
-                    toprow.add(String(v))
-                    if (showanswer) {
-                        bottomrow.add({
-                            settings: { class: 'a v' },
-                            content: c
-                        })
+            // Build a separate mapping table for each word so that a long solution
+            // wraps between words instead of forcing the layout to grow wider.
+            const words = $('<div/>', { class: 'crwords' })
+            for (const word of this.state.soltext.toUpperCase().split(' ')) {
+                if (word === '') {
+                    continue;
+                }
+                const anstable = new JTTable({
+                    class: 'ansblock shrink unstriped',
+                });
+                // The top row is not needed for the tiny answer key
+                const toprow = anstable.addBodyRow({ class: "notiny" });
+                const bottomrow = anstable.addBodyRow();
+                for (let c of word) {
+                    let v = this.state.mapping[c]
+                    if (v === undefined) {
+                        if (c.toLowerCase() !== c) {
+                            nonmapped += c
+                        }
+                        toprow.add(c)
+                        bottomrow.add(c)
                     } else {
-                        bottomrow.add({
-                            settings: { class: 'e v' },
-                            content: '&nbsp;',
-                        })
+                        toprow.add(String(v))
+                        if (showanswer) {
+                            bottomrow.add({
+                                settings: { class: 'a v' },
+                                content: c
+                            })
+                        } else {
+                            bottomrow.add({
+                                settings: { class: 'e v' },
+                                content: '&nbsp;',
+                            })
+                        }
                     }
                 }
+                words.append(anstable.generate())
             }
-            solution.append(anstable.generate())
+            solution.append(words)
             if (nonmapped.length > 0) {
                 let s = ""
                 let dont = "doesn't"
@@ -2103,16 +2363,19 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             }
         }
 
+        // The formula goes in its own column with the values to decode stacked above
+        // the work grid in the other column.  This keeps the tall square root and
+        // multiplication layouts compact enough to fit two questions on a page.
         let result = $('<div/>', { class: 'cipherwork' })
-        result.append($('<div/>', { class: 'grid-x grid-padding-x align-justify-x align-spaced' })
-            .append($('<div/>', { class: 'cell shrink' })
-                .append($('<p/>', { class: "h5 notiny" }).text('Values to decode for solution'))
-                .append(solution)
-                .append($('<hr/>', { class: "notiny" }))
-                .append($('<p/>', { class: "h5 notiny" }).text('Cryptarithm formula'))
+        result.append($('<div/>', { class: 'grid-x grid-padding-x align-justify-x align-spaced crlayout' })
+            .append($('<div/>', { class: 'cell shrink notiny' })
                 .append(formulaTable)
             )
-            .append($('<div/>', { class: 'cell shrink notiny' }).append(worktable.generate()))
+            .append($('<div/>', { class: 'cell shrink crside' })
+                .append($('<p/>', { class: "h5 notiny" }).text('Values to decode for solution'))
+                .append(solution)
+                .append($('<div/>', { class: 'notiny crworkwrap' }).append(worktable.generate()))
+            )
         )
         return result;
 
@@ -2608,11 +2871,12 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             .off('change')
             .on('change', (e) => {
                 this.numop = $(e.target).val() as numericKindId;
-                if (this.numop === 'sqrt' || this.numop === 'cbrt') {
-                    $('#numword2grp').hide()
-                } else {
-                    $('#numword2grp').show()
-                }
+                this.showNumericOpFields();
+            })
+        $('#numrem')
+            .off('change')
+            .on('change', (e) => {
+                this.numremainder = $(e.target).prop('checked') as boolean;
             })
         $('.updmap')
             .off('click')

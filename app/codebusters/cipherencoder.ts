@@ -2407,7 +2407,9 @@ export class CipherEncoder extends CipherHandler {
 
     public async searchForQuotes(qcount: number, searchText: string, action: (count: number, quote: string, author: string, id: number) => boolean): Promise<number> {
         let found = 0;
-        let questionType = QuestionTypes.GetQuestionTypeEntry(this.state.cipherType, this.state.cipherString, this.state.curlang);
+        // Xenocrypt quote guidance is registered under Aristocrat with the corresponding language.
+        const cipherType = this.state.cipherType === ICipherType.Xenocrypt ? ICipherType.Aristocrat : this.state.cipherType;
+        let questionType = QuestionTypes.GetQuestionTypeEntry(cipherType, this.state.cipherString, this.state.curlang);
         let lang = "english";
         if (questionType === undefined) {
             return found;
@@ -2644,15 +2646,23 @@ export class CipherEncoder extends CipherHandler {
         this.attachHandlers()
     }
 
-    public genQuoteSuggestions() {
+    public genQuoteSuggestions(): Promise<void> {
+        return this.renderQuoteSuggestions();
+    }
+
+    protected async renderQuoteSuggestions(details?: Promise<(quote: string) => string>): Promise<void> {
         let output = $("#quoteopts").attr("class", "callout primary");
         const divAll = $("<div/>")
         output.empty().append(divAll)
 
         const dbLang = (this.state.curlang === 'es') ? "spanish" : "english";
         const searchText = (($('#quotesearch').val() as string | undefined) ?? '').trim();
+        const formatDetails = details ? await details : undefined;
+        if (details && divAll.parent()[0] !== output[0]) {
+            return;
+        }
 
-        this.searchForQuotes(7, searchText, (found: number, quote: string, author: string, id: number): boolean => {
+        await this.searchForQuotes(7, searchText, (found: number, quote: string, author: string, id: number): boolean => {
             // let div = $('<div/>');
             let useButton = $("<button/>", {
                 'data-text': quote,
@@ -2666,11 +2676,14 @@ export class CipherEncoder extends CipherHandler {
                 type: "button",
                 class: "rounded alert button ban",
             }).html("🛇");  // 🚫
-            divAll.append($('<div/>')
+            const row = $('<div/>')
                 .append(useButton)
                 .append(banButton)
-                .append($('<span/>').html(quote))
-            )
+                .append($('<span/>').html(quote));
+            if (formatDetails) {
+                row.append($('<span/>', { class: 'quesinfo' }).text(formatDetails(quote)));
+            }
+            divAll.append(row);
             // divAll.append(div);
             return true;
         }).then((found) => {

@@ -1228,6 +1228,18 @@ export class CipherAristocratEncoder extends CipherEncoder {
     public prepGenScoring(): Promise<boolean> {
         return this.loadLanguageDictionary(this.state.curlang);
     }
+
+    public genQuoteSuggestions(): Promise<void> {
+        const lang = this.state.curlang;
+        const details = this.prepGenScoring().catch(() => false).then(() => (quote: string): string => {
+            const { chi2, minscore, maxscore } = this.computeStats(lang, quote);
+            const chiSquare = Number.isFinite(chi2) ? chi2.toFixed(1) : 'N/A';
+            const score = Number.isFinite(minscore) && Number.isFinite(maxscore) ? `${minscore}-${maxscore}` : 'N/A';
+            return ` [χ²: ${chiSquare} Score: ${score}]`;
+        });
+        return this.renderQuoteSuggestions(details);
+    }
+
     /**
      * Compute the score ranges for an Aristocrat/Patristocrat/Xenocrypt
      * @returns suggestedData containing score ranges

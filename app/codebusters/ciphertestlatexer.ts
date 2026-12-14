@@ -1020,7 +1020,7 @@ function buildNihilistLatex(s: IState): QuestionData {
         }
     } else if (operation === 'decode') {
         fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher ` +
-            `with a keyword of \\textbf{${keyword}} and a polybius key of \\textbf{${polybiusKey}}.`;
+            `with a keyword of \\textbf{${keyword}} and a Polybius key of \\textbf{${polybiusKey}}.`;
     } else {
         fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher.`;
     }

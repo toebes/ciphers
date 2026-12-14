@@ -16,7 +16,7 @@ import { JTRadioButtonSet } from '../common/jtradiobutton';
 import { JTFDialog } from '../common/jtfdialog';
 import { JTTable } from '../common/jttable';
 import { pushForQuestion } from './cloudtestsync';
-import { QuestionTypes } from './questiontypes';
+import { QuestionType, QuestionTypes } from './questiontypes';
 import { DatabaseManager, QueryParms, QuoteUpdates, UsedIdMap } from './databasemanager';
 
 export interface IEncoderState extends IState {
@@ -1098,9 +1098,9 @@ export class CipherEncoder extends CipherHandler {
     public createQuoteTextDlg(): JQuery<HTMLElement> {
         const dlgContents = $('<div/>');
 
-        // Add search field
-        const xDiv = $('<div/>', { class: 'grid-x' })
-        xDiv.append(JTFLabeledInput('Search', 'text', 'quotesearch', '', 'auto'))
+        const xDiv = $('<div/>', { class: 'grid-x grid-margin-x' })
+        xDiv.append(JTFLabeledInput('Search', 'text', 'quotesearch', '', 'small-5'))
+        xDiv.append(JTFLabeledInput('Question Type', 'select', 'quotequestiontype', '', 'small-7'))
         dlgContents.append(xDiv)
 
         dlgContents.append($('<div/>', { class: 'callout primary', id: 'quoteopts' }))
@@ -1276,9 +1276,41 @@ export class CipherEncoder extends CipherHandler {
      * Populate the Sample Quote Text Dialog and show it
      */
     public showSampleQuoteText(): void {
-
+        this.updateQuoteQuestionTypes();
         $('#SampleQuoteText').foundation('open');
         this.genQuoteSuggestions();
+    }
+
+    private getQuoteCipherType(): ICipherType {
+        // Xenocrypt quote guidance is registered under Aristocrat with the corresponding language.
+        return this.state.cipherType === ICipherType.Xenocrypt ? ICipherType.Aristocrat : this.state.cipherType;
+    }
+
+    private updateQuoteQuestionTypes(): void {
+        const select = $('#quotequestiontype');
+        const previous = select.val();
+        const cipherType = this.getQuoteCipherType();
+        const testUsage = this.getTestUsage();
+        const testTypes = testUsage.length > 0 ? testUsage : [ITestType.None];
+        const choices = this.questionChoices.filter((entry) =>
+            entry.cipherType === cipherType && (entry.lang ?? 'en') === this.state.curlang &&
+            testTypes.every((testType) => entry.testtype === undefined || entry.testtype.includes(testType))
+        );
+        select.empty().prop('disabled', choices.length === 0);
+        for (const choice of choices) {
+            select.append($('<option/>', { value: choice.title }).text(choice.title));
+        }
+
+        const guidance = /^«([^»]+)»/.exec(this.state.cipherString)?.[1];
+        const matches = choices.filter((entry) => entry.guidance === guidance);
+        const match = matches.find((entry) =>
+            (entry.encodeType === undefined || entry.encodeType === this.state.encodeType) &&
+            (entry.operation === undefined || entry.operation === this.state.operation)
+        ) ?? matches[0];
+        const selected = match ?? choices.find((entry) => entry.title === previous) ?? choices[0];
+        if (selected) {
+            select.val(selected.title);
+        }
     }
     /**
      * Populate the Sample Points dialog and show it
@@ -2405,11 +2437,9 @@ export class CipherEncoder extends CipherHandler {
         return false;
     }
 
-    public async searchForQuotes(qcount: number, searchText: string, action: (count: number, quote: string, author: string, id: number) => boolean): Promise<number> {
+    public async searchForQuotes(qcount: number, searchText: string, action: (count: number, quote: string, author: string, id: number) => boolean, questionType?: QuestionType): Promise<number> {
         let found = 0;
-        // Xenocrypt quote guidance is registered under Aristocrat with the corresponding language.
-        const cipherType = this.state.cipherType === ICipherType.Xenocrypt ? ICipherType.Aristocrat : this.state.cipherType;
-        let questionType = QuestionTypes.GetQuestionTypeEntry(cipherType, this.state.cipherString, this.state.curlang);
+        questionType ??= QuestionTypes.GetQuestionTypeEntry(this.getQuoteCipherType(), this.state.cipherString, this.state.curlang);
         let lang = "english";
         if (questionType === undefined) {
             return found;
@@ -2657,6 +2687,13 @@ export class CipherEncoder extends CipherHandler {
 
         const dbLang = (this.state.curlang === 'es') ? "spanish" : "english";
         const searchText = (($('#quotesearch').val() as string | undefined) ?? '').trim();
+        const select = $('#quotequestiontype');
+        const questionType = this.questionChoices.find((entry) => entry.title === select.val());
+        if (select.length > 0 && questionType === undefined) {
+            output.attr('class', 'callout alert');
+            divAll.text('No quote question types are available for this question.');
+            return;
+        }
         const formatDetails = details ? await details : undefined;
         if (details && divAll.parent()[0] !== output[0]) {
             return;
@@ -2686,7 +2723,7 @@ export class CipherEncoder extends CipherHandler {
             divAll.append(row);
             // divAll.append(div);
             return true;
-        }).then((found) => {
+        }, questionType).then((found) => {
             if (found === 0 && divAll.parent()[0] === output[0]) {
                 output.attr("class", "callout alert");
                 divAll

@@ -2570,12 +2570,17 @@ export class CipherEncoder extends CipherHandler {
             return found;
         }
 
+        // Keep track of what is going in the current dialog to prevent duplicates
+        const slotList: number[] = []
+
         // Lead off with a plain question so that the first suggestion never has a story around it
         if (found < qcount && this.plainQuestionOptions.length > 0) {
-            const question = this.plainQuestionOptions[Math.floor(Math.random() * this.plainQuestionOptions.length)];
+            let slot = Math.floor(Math.random() * this.plainQuestionOptions.length);
+            const question = this.plainQuestionOptions[slot];
             const questionKey = this.makeQuestionKey(question);
             if (!this.questionsUsed.has(questionKey)) {
                 if (action(found, question, warnlevel)) {
+                    slotList.push(slot);
                     found++
                 }
             }
@@ -2586,7 +2591,11 @@ export class CipherEncoder extends CipherHandler {
 
         for (let tval = 0; found < qcount && tval < 50; tval++) {
             // Pick a random number from the set of choices
-            let slot = Math.floor(Math.random() * (qOptions.length));
+            let slot = -1;
+            do {
+                slot = Math.floor(Math.random() * (qOptions.length));
+                console.log(`Slotlist: ${slotList}  Slot ${slot}`);
+            } while(slotList.includes(slot));
             // And figure out which slot it is in as well as the pattern that gets us to the slot
             const question = qOptions[slot];
             const questionKey = this.makeQuestionKey(question);
@@ -2594,6 +2603,7 @@ export class CipherEncoder extends CipherHandler {
             if (!this.questionsUsed.has(questionKey)) {
                 // We have a keyword, so let them process it (if they can)
                 if (action(found, question, warnlevel)) {
+                    slotList.push(slot);
                     found++
                 }
             }

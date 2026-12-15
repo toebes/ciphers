@@ -2595,7 +2595,7 @@ export class CipherEncoder extends CipherHandler {
             do {
                 slot = Math.floor(Math.random() * (qOptions.length));
                 console.log(`Slotlist: ${slotList}  Slot ${slot}`);
-            } while(slotList.includes(slot));
+            } while (slotList.includes(slot));
             // And figure out which slot it is in as well as the pattern that gets us to the slot
             const question = qOptions[slot];
             const questionKey = this.makeQuestionKey(question);
@@ -2694,6 +2694,8 @@ export class CipherEncoder extends CipherHandler {
         let output = $("#quoteopts").attr("class", "callout primary");
         const divAll = $("<div/>")
         output.empty().append(divAll)
+        divAll.append($('<h4/>').html('Searching for quotes...'));
+        let firstEntry = true;
 
         const dbLang = (this.state.curlang === 'es') ? "spanish" : "english";
         const searchText = (($('#quotesearch').val() as string | undefined) ?? '').trim();
@@ -2729,6 +2731,10 @@ export class CipherEncoder extends CipherHandler {
                 .append($('<span/>').html(quote));
             if (formatDetails) {
                 row.append($('<span/>', { class: 'quesinfo' }).text(formatDetails(quote)));
+            }
+            if (firstEntry) {
+                divAll.empty();
+                firstEntry = false;
             }
             divAll.append(row);
             // divAll.append(div);

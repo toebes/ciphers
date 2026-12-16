@@ -218,6 +218,7 @@ export class CipherEncoder extends CipherHandler {
         const patterns = [
             'DECRY',
             'DECOD',
+            'DECIPHER',
             'BEEN ENC',
             'ENCODED',
             'ENCRYPTED',

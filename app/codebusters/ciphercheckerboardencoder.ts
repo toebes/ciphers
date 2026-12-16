@@ -376,7 +376,7 @@ export class CipherCheckerboardEncoder extends CipherEncoder {
         const plaintext = this.minimizeString(this.state.cipherString);
         const errors: string[] = [];
 
-        const startMatch = raw.match(/deciphered\s+text\s+starts\s+with\s+(.+?)(?:\.|<\/|$)/i);
+        const startMatch = raw.match(/deciphered\s+text\s+starts\s+with\s+(.+?)(?:[.,;:!?]|<\/|$)/i);
         if (startMatch) {
             const stated = this.minimizeString(startMatch[1]);
             if (stated !== '' && plaintext.substr(0, stated.length) !== stated) {
@@ -386,7 +386,7 @@ export class CipherCheckerboardEncoder extends CipherEncoder {
             }
         }
 
-        const endMatch = raw.match(/deciphered\s+text\s+ends\s+with\s+(.+?)(?:\.|<\/|$)/i);
+        const endMatch = raw.match(/deciphered\s+text\s+ends\s+with\s+(.+?)(?:[.,;:!?]|<\/|$)/i);
         if (endMatch) {
             const stated = this.minimizeString(endMatch[1]);
             if (stated !== '' && plaintext.substr(plaintext.length - stated.length) !== stated) {

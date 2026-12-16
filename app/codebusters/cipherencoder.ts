@@ -219,6 +219,7 @@ export class CipherEncoder extends CipherHandler {
             'DECRY',
             'DECOD',
             'DECIPHER',
+            'SOLVE',
             'BEEN ENC',
             'ENCODED',
             'ENCRYPTED',

@@ -1998,7 +1998,10 @@ export class CipherEncoder extends CipherHandler {
                 for (const entry of this.Frequent['en'][pat]) {
                     const thisWord = entry[0]
                     const check = this.undupeString(used + thisWord)
-                    if (minWord.startsWith(check) && entry[3] >= 0) {
+                    // We have to allow for "removed/bad" words which are in the list but have a negative frequency.
+                    // We don't want to use them as a match, but we do want to allow them to be used in the search
+                    // for alternate words since they may be part of a valid match.
+                    if (minWord.startsWith(check) /*&& entry[3] >= 0*/) {
                         // We got a match.  See if this is actually a complete match
                         if (depth === depthLimit) {
                             if (minWord.length === check.length) {

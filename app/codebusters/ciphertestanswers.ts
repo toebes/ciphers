@@ -163,6 +163,12 @@ export class CipherTestAnswers extends CipherTest {
         this.qdata = [];
 
         const test = this.getTestEntry(this.state.test);
+        const suffix = printSolution
+            ? 'Answers_and_Solutions'
+            : this.state.tiny === 'y'
+            ? 'Tiny_Answer_Key'
+            : 'Answer_Key'
+        document.title = `${test.title}-${suffix}`
         $('.testtitle').text(test.title);
         const dt = new Date();
         $('.testyear').text(dt.getFullYear());

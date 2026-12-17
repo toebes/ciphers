@@ -1998,7 +1998,10 @@ export class CipherEncoder extends CipherHandler {
                 for (const entry of this.Frequent['en'][pat]) {
                     const thisWord = entry[0]
                     const check = this.undupeString(used + thisWord)
-                    if (minWord.startsWith(check) && entry[3] >= 0) {
+                    // We have to allow for "removed/bad" words which are in the list but have a negative frequency.
+                    // We don't want to use them as a match, but we do want to allow them to be used in the search
+                    // for alternate words since they may be part of a valid match.
+                    if (minWord.startsWith(check) /*&& entry[3] >= 0*/) {
                         // We got a match.  See if this is actually a complete match
                         if (depth === depthLimit) {
                             if (minWord.length === check.length) {
@@ -2399,7 +2402,7 @@ export class CipherEncoder extends CipherHandler {
                 'Hidden in the margin of a library book on black holes: decode this ${fixedName} ciphertext version${langtext} of ${this.state.author}${operationtext2}.${hinttext}${operationtext}',
                 "The gym's scoreboard glitched during dodgeball to show this ${fixedName} cipher${langtext} by ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
                 "Your school-issued Chromebook's login screen hijacked itself with this ${fixedName} ciphertext quote${langtext} from ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
-                "The marching band's sheet music rearranged itself into a weird pattern${langtext}—it's a quote by ${this.state.author} encoded${operationtext2}.${hinttext}${operationtext}",
+                `The marching band's sheet music rearranged itself into a weird, ${fixedName} cipher-looking pattern$\{langtext}—it's a quote by $\{this.state.author} encoded$\{operationtext2}.$\{hinttext}$\{operationtext}`,
                 'You discover a scrap of paper tucked inside an old lab notebook. It contains a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
                 "You find this encoded quote written inside the cover of a chemistry reference book. It's attributed to ${this.state.author}, encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
             ]

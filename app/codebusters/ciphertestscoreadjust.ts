@@ -84,6 +84,12 @@ export class CipherTestScoreAdjust extends CipherTest {
                 test.testtype,
                 'input-group cell'));
         testdiv.append(testTypeBox);
+        testdiv.append(
+            $('<div/>', {
+                class: 'callout alert duplicate-scores',
+                role: 'status',
+            }).hide()
+        )
 
         const ScoreBox = $('<div/>', { class: 'grid-x grid-margin-x' });
 
@@ -183,6 +189,7 @@ export class CipherTestScoreAdjust extends CipherTest {
      * Populate the frequency summary table entries
      */
     public FillSummaryTable() {
+        const scoreQuestions = new Map<number, string[]>()
         let onesMap = new Map<String, number[][]>()
         let tensMap = new Map<String, number[][]>()
 
@@ -206,6 +213,13 @@ export class CipherTestScoreAdjust extends CipherTest {
             }
             if (qnum !== undefined) {
                 let state = this.getFileEntry(qnum);
+                const rawPoints = String(state?.points ?? '').trim()
+                const points = Number(rawPoints)
+                if (rawPoints !== '' && Number.isFinite(points)) {
+                    const questions = scoreQuestions.get(points) || []
+                    questions.push(entry === -1 ? 'Timed' : String(entry + 1))
+                    scoreQuestions.set(points, questions)
+                }
                 if (state === null) {
                     state = {
                         cipherType: ICipherType.None,
@@ -225,6 +239,17 @@ export class CipherTestScoreAdjust extends CipherTest {
             }
         }
         // Data has all been calculated, time to update the UI
+        const warning = $('.duplicate-scores').empty()
+        for (const [points, questions] of scoreQuestions) {
+            if (questions.length > 1) {
+                warning.append(
+                    $('<div/>').text(
+                        `Questions ${questions.join(', ')} share a score of ${points}.`
+                    )
+                )
+            }
+        }
+        warning.toggle(warning.children().length > 0)
         $('.aib').removeClass('gv lv');
 
         for (let cipherSubType of this.cipherSubTypes) {

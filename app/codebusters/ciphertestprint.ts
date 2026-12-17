@@ -122,6 +122,8 @@ export class CipherTestPrint extends CipherTest {
         const result = $('<div/>');
         elem.append(result);
         // console.log('Page Height is ' + pagesize + ' pixels.');
+        const suffix = this.state.ressheet === 'y' ? 'Resource_Sheet' : 'Test'
+        document.title = `${test.title}-${suffix}`
         $('.testtitle').text(test.title);
         const dt = new Date();
         // If we are at the end of the year, display the following year for tests.

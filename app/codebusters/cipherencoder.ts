@@ -2399,7 +2399,7 @@ export class CipherEncoder extends CipherHandler {
                 'Hidden in the margin of a library book on black holes: decode this ${fixedName} ciphertext version${langtext} of ${this.state.author}${operationtext2}.${hinttext}${operationtext}',
                 "The gym's scoreboard glitched during dodgeball to show this ${fixedName} cipher${langtext} by ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
                 "Your school-issued Chromebook's login screen hijacked itself with this ${fixedName} ciphertext quote${langtext} from ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
-                "The marching band's sheet music rearranged itself into a weird pattern${langtext}—it's a quote by ${this.state.author} encoded${operationtext2}.${hinttext}${operationtext}",
+                `The marching band's sheet music rearranged itself into a weird, ${fixedName} cipher-looking pattern$\{langtext}—it's a quote by $\{this.state.author} encoded$\{operationtext2}.$\{hinttext}$\{operationtext}`,
                 'You discover a scrap of paper tucked inside an old lab notebook. It contains a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
                 "You find this encoded quote written inside the cover of a chemistry reference book. It's attributed to ${this.state.author}, encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
             ]

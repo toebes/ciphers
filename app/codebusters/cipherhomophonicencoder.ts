@@ -925,15 +925,19 @@ export class CipherHomophonicEncoder extends CipherEncoder {
         if (val === '100') {
             return '[' + this.fixedCt('1') + ']' + this.fixedCt('00');
         }
-        return this.fixedCt(val);
+        return this.fixedCt(this.plainCt100(val));
     }
     /**
      * @param val Homophonic ciphertext value
-     * @returns Visual representation of ciphertext value (100 is shown as 00)
+     * @returns Visual representation of ciphertext value (100 is shown as 00
+     *   and single digits get a leading 0, so 7 is shown as 07)
      */
     public plainCt100(val: string): string {
         if (val === '100') {
             return '00'
+        }
+        if (/^\d$/.test(val)) {
+            return '0' + val;
         }
         return val;
     }

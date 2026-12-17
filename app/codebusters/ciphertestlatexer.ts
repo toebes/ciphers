@@ -286,10 +286,19 @@ function applyQuestionBolding(text: string, s: IState): string {
                 s.cipherType === ICipherType.Checkerboard
             ) {
                 // Bold number groups in parens; strip stray inner spaces
-                // (Homophonic codes are 2-digit; Checkerboard codes are 2-char pairs)
+                // (Homophonic codes are 2-digit; Checkerboard codes are 2-char pairs).
+                // Homophonic single digits get a leading 0 to match the ciphertext.
+                const homophonic = s.cipherType === ICipherType.Homophonic;
                 p = p.replace(
                     /\(\s*(\d+(?:\s+\d+)*)\s*\)/g,
-                    (_, nums: string) => `(${ctf(nums.replace(/\s+/g, ' ').trim())})`,
+                    (_, nums: string) =>
+                        `(${ctf(
+                            nums
+                                .trim()
+                                .split(/\s+/)
+                                .map((n) => (homophonic && n.length === 1 ? '0' + n : n))
+                                .join(' '),
+                        )})`,
                 );
                 // Checkerboard letter-pair groups: the generic uppercase pass has
                 // already wrapped each pair, so collapse "( {\ctfont OP} {\ctfont BC} )"
@@ -674,7 +683,7 @@ const HOM_NUM_TABLE = (() => {
         const nums: string[] = [];
         for (let c = 1; c <= 25; c++) {
             const n = r * 25 + c;
-            nums.push(n === 100 ? '00' : String(n));
+            nums.push(n === 100 ? '00' : String(n).padStart(2, '0'));
         }
         rows += nums.join('&') + '\\\\ \\hline\n';
     }
@@ -1471,17 +1480,14 @@ function buildHomophonicLatex(s: IState): QuestionData {
     const handler = getPrintHandler(s) as any;
     const strings: Array<[string[], string[]]> = handler.buildReplacementHomophonic(pt, NOWRAP);
     // Index 0 holds the numeric cipher tokens; plainCt100 maps '100' → '00'
-    // the same way the printed test displays it.
+    // and 7 → '07' the same way the printed test displays it.
     const encoded: string[] = [];
     for (const strset of strings) {
         for (const tok of strset[0]) {
             if (/^\d+$/.test(tok)) encoded.push(handler.plainCt100(tok));
         }
     }
-    // Pad single-digit codes with a leading space standing in for the tens
-    // digit so the verbatim token grid stays aligned (hint text stays unpadded).
-    const display = encoded.map((v) => (v.length < 2 ? ' ' + v : v));
-    const out = formatHomophonicOutput(display, bs, pt);
+    const out = formatHomophonicOutput(encoded, bs, pt);
     const ptClean = pt.toUpperCase().replace(/[^A-Z]/g, '').replace(/J/g, 'I');
 
     let fallback: string;

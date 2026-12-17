@@ -17,11 +17,21 @@ import { ICipherType } from '../common/ciphertypes';
 import { CipherPrintFactory } from './cipherfactory';
 import { cryptarithmParsed, parseCryptarithm } from '../common/cryptarithm';
 import { sourceTestData } from './ciphertest';
+import { SetPiece } from './cipherbaconianencoder';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+/** A binary file referenced by the generated .tex, relative to the project root */
+export interface LatexImage {
+    path: string;
+    /** Base64-encoded PNG data */
+    base64: string;
+}
+
 interface QuestionData {
     latex: string;
+    /** Image files the question's LaTeX references (Baconian symbols) */
+    images?: LatexImage[];
     answer: string;
     answerBold: boolean;
     keyword: string | null;
@@ -63,6 +73,12 @@ function latexEscape(s: string): string {
  *  case intact), with whitespace collapsed to single spaces. */
 function keyAnswerText(pt: string): string {
     return pt.replace(/\s+/g, ' ').trim();
+}
+
+/** Inline ciphertext-font run, used for cribs, keywords and cipher units
+ *  quoted in question text so they match the ciphertext blocks. */
+function ctf(s: string): string {
+    return `{\\ctfont ${s}}`;
 }
 
 function ordinal(n: number): string {
@@ -159,21 +175,27 @@ function getCipherTypePhrases(s: IState): string[] {
  *  2. For FractionatedMorse: convert Unicode Morse symbols to LaTeX math mode
  *     before any splitting, so math blocks are untouched by later passes.
  *  3. In non-already-bolded text segments:
- *     - Bold 2+ consecutive UPPERCASE letters (keywords, cribs, samples).
+ *     - Set 2+ consecutive UPPERCASE letters (keywords, cribs, samples) in
+ *       the ciphertext font ({\ctfont ...}).
  *     - Bold K1/K2/K3/K4 alphabet indicators.
- *     - NihilistSubstitution: bold two-digit cipher unit groups in parentheses
- *       (removing stray leading/trailing spaces), ordinal position ranges, and
- *       "keyword length of N" phrases.
- *     - Homophonic / Checkerboard: bold number groups in parentheses (removing
- *       stray spaces) and ordinal position ranges.
- *     - Porta: bold letter groups in parentheses (removing stray spaces) and
- *       ordinal position ranges.
- *     - FractionatedMorse: bold space-separated single-letter cipher sequences
- *       of three or more characters (e.g. "R Q Q B L S T").
+ *     - NihilistSubstitution: set two-digit cipher unit groups in parentheses
+ *       in the ciphertext font
+ *       (removing stray leading/trailing spaces); bold ordinal position
+ *       ranges and "keyword length of N" phrases.
+ *     - Homophonic / Checkerboard: ciphertext-font number/pair groups in
+ *       parentheses (removing stray spaces); bold ordinal position ranges.
+ *     - Porta: ciphertext-font letter groups in parentheses (removing stray
+ *       spaces); bold ordinal position ranges.
+ *     - FractionatedMorse: ciphertext-font space-separated single-letter
+ *       cipher sequences of three or more characters (e.g. "R Q Q B L S T").
  */
 function applyQuestionBolding(text: string, s: IState): string {
     // Strip HTML tags and decode HTML entities → clean plain text.
+    // Inline formatting tags (<b>, <span>, <sup>, ...) vanish without adding a
+    // space, so "<b>Aristocrat</b>, with" stays "Aristocrat, with"; any other
+    // tag (<p>, <br>, <div>, ...) breaks words apart like the browser does.
     let q = text
+        .replace(/<\/?(?:b|strong|i|em|u|s|span|sup|sub|a|font|mark|small|code)\b[^>]*>/gi, '')
         .replace(/<[^>]*>/g, ' ')
         .replace(/&nbsp;/gi, ' ')
         .replace(/&amp;/gi, '&')
@@ -185,7 +207,7 @@ function applyQuestionBolding(text: string, s: IState): string {
         .replace(/&#160;/gi, ' ')
         .replace(/&#(\d+);/g, (_m, code: string) => String.fromCharCode(parseInt(code, 10)))
         .replace(/\s+/g, ' ')
-        .replace(/ +\./g, '.')            // remove stray spaces before periods
+        .replace(/ +([.,;:!?])/g, '$1')    // remove stray spaces before punctuation
         // Collapse superscript ordinal suffixes rendered as a separate word by HTML
         // tag stripping (e.g. "27<sup>th</sup>" → "27 th" → "27th")
         .replace(/(\d+) +(st|nd|rd|th)\b/gi, '$1$2')
@@ -230,8 +252,16 @@ function applyQuestionBolding(text: string, s: IState): string {
             if (i % 2 !== 0) return part; // already bolded
             let p = part;
 
-            // Bold 2+ consecutive uppercase letters (keywords, cribs, etc.)
-            p = p.replace(/\b([A-Z]{2,})\b/g, '\\textbf{$1}');
+            // 2+ consecutive uppercase letters (keywords, cribs, etc.) go in
+            // the ciphertext font
+            p = p.replace(/\b([A-Z]{2,})\b/g, (_, w: string) => ctf(w));
+
+            // Single letters named after "letter(s)": "the letters H, I, and T"
+            p = p.replace(
+                /\b(letters?)((?:,? (?:and |or )?[A-Z](?![A-Za-z{]))+)/g,
+                (_, word: string, list: string) =>
+                    word + list.replace(/\b([A-Z])(?![A-Za-z])/g, (_m, c: string) => ctf(c)),
+            );
 
             // Bold K1–K4 alphabet type indicators (Aristocrat family and universal)
             p = p.replace(/\b(K[1-4])\b/g, '\\textbf{$1}');
@@ -240,7 +270,7 @@ function applyQuestionBolding(text: string, s: IState): string {
                 // Bold two-digit cipher unit groups in parens; strip stray inner spaces
                 p = p.replace(
                     /\(\s*(\d{2}(?:\s+\d{2})*)\s*\)/g,
-                    (_, nums: string) => `(\\textbf{${nums.replace(/\s+/g, ' ').trim()}})`,
+                    (_, nums: string) => `(${ctf(nums.replace(/\s+/g, ' ').trim())})`,
                 );
                 // Bold ordinal position ranges: "31st through 44th"
                 p = p.replace(
@@ -259,14 +289,14 @@ function applyQuestionBolding(text: string, s: IState): string {
                 // (Homophonic codes are 2-digit; Checkerboard codes are 2-char pairs)
                 p = p.replace(
                     /\(\s*(\d+(?:\s+\d+)*)\s*\)/g,
-                    (_, nums: string) => `(\\textbf{${nums.replace(/\s+/g, ' ').trim()}})`,
+                    (_, nums: string) => `(${ctf(nums.replace(/\s+/g, ' ').trim())})`,
                 );
                 // Checkerboard letter-pair groups: the generic uppercase pass has
-                // already bolded each pair, so collapse "( \textbf{OP} \textbf{BC} )"
-                // into "(\textbf{OP BC})", dropping the stray spaces inside the parens
+                // already wrapped each pair, so collapse "( {\ctfont OP} {\ctfont BC} )"
+                // into "({\ctfont OP BC})", dropping the stray spaces inside the parens
                 p = p.replace(
-                    /\(\s*((?:\\textbf\{[A-Z]{2}\}\s*)+)\)/g,
-                    (_, grp: string) => `(\\textbf{${(grp.match(/[A-Z]{2}/g) ?? []).join(' ')}})`,
+                    /\(\s*((?:\{\\ctfont [A-Z]{2}\}\s*)+)\)/g,
+                    (_, grp: string) => `(${ctf((grp.match(/[A-Z]{2}/g) ?? []).join(' '))})`,
                 );
                 // Bold ordinal position ranges: "27th through 35th"
                 p = p.replace(
@@ -279,7 +309,7 @@ function applyQuestionBolding(text: string, s: IState): string {
                 // Bold letter groups in parens; strip stray spaces from HTML tag removal
                 p = p.replace(
                     /\(\s*([A-Z](?:\s*[A-Z])*)\s*\)/g,
-                    (_, letters: string) => `(\\textbf{${letters.replace(/\s+/g, '')}})`,
+                    (_, letters: string) => `(${ctf(letters.replace(/\s+/g, ''))})`,
                 );
                 // Bold ordinal position ranges: "27th through 35th"
                 p = p.replace(
@@ -289,8 +319,8 @@ function applyQuestionBolding(text: string, s: IState): string {
             }
 
             if (s.cipherType === ICipherType.FractionatedMorse) {
-                // Bold space-separated single-letter cipher sequences of 3+ letters
-                p = p.replace(/\b([A-Z](?: [A-Z]){2,})\b/g, '\\textbf{$1}');
+                // Space-separated single-letter cipher sequences of 3+ letters
+                p = p.replace(/\b([A-Z](?: [A-Z]){2,})\b/g, (_, seq: string) => ctf(seq));
             }
 
             return p;
@@ -316,12 +346,12 @@ function buildQuestionIntro(
     // "<p><br></p>" collapses to "" and we correctly fall back to the generated text.
     const bolded = s.question ? applyQuestionBolding(s.question, s) : '';
     const base = bolded || fallback;
-    return `\\normalsize \\question[${value}] ${base}${bonusStar(bonus)}`;
+    return `\\normalsize \\question[${value}] ${bonusStar(bonus)}${base}`;
 }
 
 function bonusStar(bonus: boolean): string {
     return bonus
-        ? ' \\emph{$\\bigstar$\\textbf{This question is a special bonus question.}}'
+        ? '\\emph{$\\bigstar$\\textbf{This question is a special bonus question.}} '
         : '';
 }
 
@@ -339,12 +369,12 @@ function bonusStar(bonus: boolean): string {
  * on the full text width.  The timed question sits outside the list, so it
  * skips the compensation.
  */
-function centeredVerbatim(body: string, inQuestionList = true): string {
+function centeredVerbatim(body: string, inQuestionList = true, sizeCmd = '\\Large'): string {
     const shift = inQuestionList ? '\\hspace*{-20pt}' : '';
     // BVerbatim's box sits entirely above its baseline (height = whole block,
     // depth = 0) and picks up no vertical separation of its own, so without
     // explicit space it collides with the text above and below it.
-    return `\\par\\vspace{\\baselineskip}\n{\\Large\n\\begin{center}\n${shift}\\begin{BVerbatim}[formatcom=\\ctfont]\n${body}\n\\end{BVerbatim}\n\\end{center}}\n\\par\\vspace{\\baselineskip}`;
+    return `\\par\\vspace{\\baselineskip}\n{${sizeCmd}\n\\begin{center}\n${shift}\\begin{BVerbatim}[formatcom=\\ctfont]\n${body}\n\\end{BVerbatim}\n\\end{center}}\n\\par\\vspace{\\baselineskip}`;
 }
 
 /**
@@ -566,17 +596,32 @@ function formatHomophonicOutput(encoded: string[], bs: number, plaintext: string
 
 // ─── Static LaTeX table snippets ──────────────────────────────────────────────
 
-const MONO_TABLE_HEADER =
-    '{\\normalsize\n\\begin{center}\n\\begin{tabular}\n' +
-    '{|m{2cm}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|}\n';
+/**
+ * Column spec for the letter worksheet tables (frequency / replacement):
+ * a 2.5cm Courier label column followed by `cols` centered 12pt letter
+ * cells, all set in the ciphertext font.  The tables are typeset with a
+ * 1.5pt \tabcolsep (see letterTableOpen) so 27 columns still fit the page.
+ */
+function letterTableSpec(cols: number): string {
+    return (
+        '{|>{\\ctfont\\hspace*{3pt}}m{2.5cm}|' +
+        Array(cols).fill('>{\\ctfont\\centering\\arraybackslash}m{12pt}|').join('') +
+        '}\n'
+    );
+}
 
-const XENO_TABLE_HEADER =
-    '{\\normalsize\n\\begin{center}\n\\begin{tabular}\n' +
-    '{|m{2cm}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|}\n';
+/** Open a letter worksheet table inside the given environment. */
+function letterTableOpen(env: string, cols: number): string {
+    return `\\begin{${env}}\n\\setlength{\\tabcolsep}{1.5pt}\\begin{tabular}\n` + letterTableSpec(cols);
+}
+
+const MONO_TABLE_HEADER = '{\\normalsize\n' + letterTableOpen('center', 26);
+
+const XENO_TABLE_HEADER = '{\\normalsize\n' + letterTableOpen('center', 27);
 
 const FRAC_TABLE =
-    '\n\\normalsize\n\\begin{center}\n\\begin{tabular}\n' +
-    '{|m{2cm}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|}\n' +
+    '\n\\normalsize\n' +
+    letterTableOpen('center', 26) +
     '\\hline\nReplacement&&&&&&&&&&&&&&&&&&&&&&&&&&\\\\\n\\hline\n' +
     '&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$-$&$-$&$-$&$-$&$-$&$-$&$-$&$-$&$-$&$\\times$&$\\times$&$\\times$&$\\times$&$\\times$&$\\times$&$\\times$&$\\times$\\\\\n' +
     '&$\\newmoon$&$\\newmoon$&$\\newmoon$&$-$&$-$&$-$&$\\times$&$\\times$&$\\times$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$-$&$-$&$-$&$\\times$&$\\times$&$\\times$&$\\newmoon$&$\\newmoon$&$\\newmoon$&$-$&$-$&$-$&$\\times$&$\\times$\\\\\n' +
@@ -584,13 +629,13 @@ const FRAC_TABLE =
     '\\hline\n\\end{tabular}\n\\end{center}\n';
 
 const NIH_TABLE =
-    '\n\\begin{flushright}\\vspace{-0.7cm}{\\renewcommand{\\arraystretch}{1.2}\n\\begin{tabular}{|C{18pt}|C{18pt}|C{18pt}|C{18pt}|C{18pt}|C{18pt}|}\n' +
+    '\n\\begin{flushright}GRIDPULL{\\renewcommand{\\arraystretch}{1.2}\n\\begin{tabular}{|>{\\ctfont}C{18pt}|>{\\ctfont}C{18pt}|>{\\ctfont}C{18pt}|>{\\ctfont}C{18pt}|>{\\ctfont}C{18pt}|>{\\ctfont}C{18pt}|}\n' +
     '\\hline\n&1&2&3&4&5  \\\\\n\\hline\n' +
     '1&&&&&  \\\\\n\\hline\n2&&&&&  \\\\\n\\hline\n3&&&&&  \\\\\n\\hline\n4&&&&&  \\\\\n\\hline\n5&&&&&  \\\\\n\\hline\n' +
     '\\end{tabular}}\\end{flushright} \n';
 
 const CB_TABLE =
-    '\n\\begin{flushright}\\vspace{-0.7cm}{\\renewcommand{\\arraystretch}{1.2}\n\\begin{tabular}{m{18pt}|m{18pt}|m{18pt}|m{18pt}|m{18pt}|m{18pt}|}\n' +
+    '\n\\begin{flushright}GRIDPULL{\\renewcommand{\\arraystretch}{1.2}\n\\begin{tabular}{>{\\ctfont}m{18pt}|>{\\ctfont}m{18pt}|>{\\ctfont}m{18pt}|>{\\ctfont}m{18pt}|>{\\ctfont}m{18pt}|>{\\ctfont}m{18pt}|}\n' +
     '\\cline{2-6}\n& \\multicolumn{1}{r|}{} &  &  &  &  \\\\ \\hline\n' +
     '\\multicolumn{1}{|l|}{} & \\multicolumn{1}{r|}{} &  &  &  &  \\\\ \\hline\n' +
     '\\multicolumn{1}{|l|}{} &&&&&\\\\ \\hline\n' +
@@ -599,16 +644,28 @@ const CB_TABLE =
     '\\multicolumn{1}{|l|}{} &&&&&\\\\ \\hline\n' +
     '\\end{tabular}}\\end{flushright} \n';
 
+/**
+ * The Nihilist and Checkerboard grids sit flush right and are pulled up
+ * beside the last line of ciphertext.  When that line is long enough to reach
+ * the grid, leave the grid below it instead.  39 characters of \\Large
+ * Courier is about the most that fits to the left of the 6-column grid.
+ */
+function gridBeside(table: string, verbatimBody: string): string {
+    const lines = verbatimBody.split('\n').filter((l) => l.trim() !== '');
+    const last = lines.length ? lines[lines.length - 1].trimEnd() : '';
+    return table.replace('GRIDPULL', last.length <= 39 ? '\\vspace{-0.7cm}' : '');
+}
+
 const BACON_TABLE =
-    '\n{\\normalsize\n\\begin{flushleft}\n\\begin{tabular}\n' +
-    '{|m{2cm}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|}\n' +
+    '\n{\\normalsize\n' +
+    letterTableOpen('flushleft', 26) +
     '\\hline\n&A&B&C&D&E&F&G&H&I&J&K&L&M&N&O&P&Q&R&S&T&U&V&W&X&Y&Z\\\\\n' +
     '\\hline\nReplacement&&&&&&&&&&&&&&&&&&&&&&&&&&\\\\\n\\hline\n\\end{tabular}\n\\end{flushleft}}';
 
 // Homophonic worksheet tables: 25 columns wide.  The decode version lists the
 // codes 1–99 plus 00 with four blank working rows underneath; the crib version
 // shows the 25-letter alphabet (I/J shared) above four blank working rows.
-const HOM_COLS = '|' + Array(25).fill('C{13pt}').join('|') + '|';
+const HOM_COLS = '|' + Array(25).fill('>{\\ctfont}C{13pt}').join('|') + '|';
 const HOM_BLANK_ROW = Array(25).fill('').join('&') + '\\\\ \\hline\n';
 
 const HOM_NUM_TABLE = (() => {
@@ -738,11 +795,11 @@ function buildAristocratLatex(s: IState): QuestionData {
         let fb = `Solve this \\textbf{${alphLabel}${ctype}}`;
         if (crib && ptClean.includes(crib)) {
             if (ptClean.startsWith(crib)) {
-                fb += `. You are told that the plaintext begins with \\textbf{${crib}}.`;
+                fb += `. You are told that the plaintext begins with ${ctf(crib)}.`;
             } else if (ptClean.endsWith(crib)) {
-                fb += `. You are told that the plaintext ends with \\textbf{${crib}}.`;
+                fb += `. You are told that the plaintext ends with ${ctf(crib)}.`;
             } else {
-                fb += `. You are told that the plaintext contains \\textbf{${crib}}.`;
+                fb += `. You are told that the plaintext contains ${ctf(crib)}.`;
             }
         } else if (!hint || hintType === 'None') {
             fb += '.';
@@ -767,16 +824,16 @@ function buildAristocratLatex(s: IState): QuestionData {
     }
     let intro = buildQuestionIntro(value, bonus, s, introFallback);
     if (extract) {
-        // Keyword answer blanks: two blank lines after the question text, then
-        // one rule per character of each keyword word, 0.5cm between words.
-        const ruleLine = (s.keyword ?? '')
+        // Keyword answer boxes: a blank line after the question text, then one
+        // \kbox per character of each keyword word, 0.5cm between words.
+        const boxLine = (s.keyword ?? '')
             .trim()
             .split(/\s+/)
             .filter((w) => w.length > 0)
-            .map((w) => Array.from(w).map(() => '\\rule{0.5cm}{.1mm}').join(' '))
+            .map((w) => Array.from(w).map(() => '\\kbox').join(' '))
             .join('\\hspace{0.5cm}');
-        if (ruleLine) {
-            intro += ` \\\\\\\\\n\\textbf{Keyword}: ${ruleLine}`;
+        if (boxLine) {
+            intro += ` \\\\\\\\\n\\vspace{0.25cm}\\textbf{Keyword}: ${boxLine}`;
         }
     }
     intro += '\n';
@@ -847,7 +904,7 @@ function buildCaesarLatex(s: IState): QuestionData {
     };
 }
 
-function buildBaconianLatex(s: IState): QuestionData {
+async function buildBaconianLatex(s: IState, qnum: number): Promise<QuestionData> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const st = s as any;
     const pt = s.cipherString ?? '';
@@ -857,14 +914,6 @@ function buildBaconianLatex(s: IState): QuestionData {
     const crib: string = (st.crib ?? '') as string;
 
     const ptClean = pt.replace(/[^A-Za-z ]/g, '').toUpperCase();
-
-    // Baconian symbol-encoding (texta/textb) can use arbitrary Unicode/emoji that cannot
-    // be reliably represented in LaTeX verbatim.  Emit a clear placeholder so the test
-    // author knows to paste the rendered ciphertext manually.
-    const PLACEHOLDER =
-        '% !! YOU MUST UPDATE THIS MANUALLY !!\n' +
-        '% Copy the rendered Baconian ciphertext from the browser\n' +
-        '% and paste it here in place of this comment block.';
 
     if (operation === 'words') {
         // Word Baconian — pull the encoded word list from the real encoder so
@@ -886,18 +935,18 @@ function buildBaconianLatex(s: IState): QuestionData {
         if (cribClean && ptClean.includes(cribClean)) {
             const idx = ptClean.indexOf(cribClean);
             if (ptClean.startsWith(cribClean)) {
-                fallback += ` You are told that the plaintext begins with \\textbf{${cribClean}}.`;
+                fallback += ` You are told that the plaintext begins with ${ctf(cribClean)}.`;
             } else if (ptClean.endsWith(cribClean)) {
-                fallback += ` You are told that the plaintext ends with \\textbf{${cribClean}}.`;
+                fallback += ` You are told that the plaintext ends with ${ctf(cribClean)}.`;
             } else {
                 const cribWords = words.slice(idx, idx + cribClean.length).join(' ').toUpperCase();
-                fallback += ` You are told that the plaintext contains \\textbf{${cribClean}}, encoding to \\textbf{${cribWords}}.`;
+                fallback += ` You are told that the plaintext contains ${ctf(cribClean)}, encoding to ${ctf(cribWords)}.`;
             }
         }
         const q = buildQuestionIntro(value, bonus, s, fallback);
         const latex =
             q +
-            `\n\n ${centeredVerbatim(wordsText)}\n${BACON_TABLE}\n\\vfill\n\\uplevel{\\hrulefill}`;
+            `\n\n ${centeredVerbatim(wordsText, true, WORDS_BACON_SIZE)}\n${BACON_TABLE}\n\\vfill\n\\uplevel{\\hrulefill}`;
         return {
             latex,
             answer: keyAnswerText(pt),
@@ -909,14 +958,17 @@ function buildBaconianLatex(s: IState): QuestionData {
         };
     }
 
-    // Letter / Sequence Baconian — ciphertext uses custom symbols; show placeholder
+    // Letter / Sequence Baconian — the A/B symbols are typeset directly when
+    // they are plain text, otherwise each distinct symbol becomes a PNG.
+    const { body, images } = await baconianSymbolBlock(s, qnum);
     const q = buildQuestionIntro(value, bonus, s,
         `Decode this phrase that was encoded using the \\textbf{Baconian} cipher.`);
     const latex =
         q +
-        `\n\n ${centeredVerbatim(PLACEHOLDER)}\n\\vfill\n\\uplevel{\\hrulefill}`;
+        `\n\n ${body}\n\\vfill\n\\uplevel{\\hrulefill}`;
     return {
         latex,
+        images,
         answer: keyAnswerText(pt),
         answerBold: false,
         keyword: null,
@@ -924,6 +976,146 @@ function buildBaconianLatex(s: IState): QuestionData {
         points: value,
         questionText: s.question ?? '',
     };
+}
+
+// ─── Baconian symbols ────────────────────────────────────────────────────────
+
+/** Font size for Words Baconian ciphertext: its lines run longer than the
+ *  other ciphers' 52 characters, so \Large Courier would overflow the page. */
+const WORDS_BACON_SIZE = '\\fontsize{12.6}{15.5}\\selectfont';
+
+/** Medium-weight Courier, used when the Baconian A/B sets distinguish bold
+ *  from regular text (the bold \ctfont would erase that difference). */
+const BACON_PLAIN_FONT = '\\fontencoding{T1}\\fontfamily{qcr}\\fontseries{m}\\selectfont';
+
+/** Rich-text tags that map straight onto LaTeX text commands */
+const BACON_TAG_COMMANDS: Record<string, string> = {
+    b: '\\textbf',
+    strong: '\\textbf',
+    i: '\\textit',
+    em: '\\textit',
+    u: '\\underline',
+    sup: '\\textsuperscript',
+    sub: '\\textsubscript',
+};
+
+/**
+ * Typeset one Baconian A/B symbol as LaTeX text, or return null when it needs
+ * an image (non-ASCII characters such as emoji or combining marks, colors,
+ * font changes, or other inline styling).
+ */
+function nativeBaconSymbol(pieces: SetPiece[]): string | null {
+    let out = '';
+    for (const piece of pieces) {
+        if (!/^[\x20-\x7E]*$/.test(piece.text)) {
+            return null;
+        }
+        // Brace punctuation so Courier ligatures (--, ``, !`) cannot form, and
+        // keep spaces at full character width.
+        let t = Array.from(piece.text)
+            .map((c) => {
+                if (c === ' ') return '~';
+                if (/[A-Za-z0-9]/.test(c)) return c;
+                const esc = latexEscape(c);
+                return esc === c ? `{${c}}` : esc;
+            })
+            .join('');
+        for (let i = piece.wrappers.length - 1; i >= 0; i--) {
+            const wrapper = piece.wrappers[i];
+            if (wrapper.className !== null || wrapper.style) {
+                return null;
+            }
+            if (wrapper.tag === 'span') {
+                continue;
+            }
+            const cmd = BACON_TAG_COMMANDS[wrapper.tag];
+            if (cmd === undefined) {
+                return null;
+            }
+            t = `${cmd}{${t}}`;
+        }
+        out += t;
+    }
+    return out;
+}
+
+/**
+ * Build the ciphertext block for a letter-for-letter or sequence Baconian.
+ * The symbol sequence comes from the encoder's own makeBaconianReplacement,
+ * split into lines at the question's Line Width exactly like the printed test.
+ *
+ * When every distinct symbol is plain (optionally bold/italic/underlined)
+ * ASCII text it is typeset in Courier.  Otherwise every distinct symbol is
+ * rendered to a PNG with the encoder's bitmap renderer (the same one the
+ * printed test uses), sharing one baseline frame so the images line up, and
+ * placed with \includegraphics at the surrounding text size.
+ */
+async function baconianSymbolBlock(
+    s: IState,
+    qnum: number
+): Promise<{ body: string; images: LatexImage[] }> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const handler = getPrintHandler(s) as any;
+    // Serialized HTML per symbol (not bitmaps) so symbols can be compared
+    handler.state.bitmap = false;
+    if (!handler.state.zoom) {
+        handler.state.zoom = 100;
+    }
+    const encoded = handler.makeBaconianReplacement(handler.getEncodingString(), handler.getEncodeWidth());
+    const lines: string[][] = encoded.lines.map((line: { ciphertext: string[] }) => line.ciphertext);
+
+    const distinct: string[] = [];
+    const index = new Map<string, number>();
+    for (const line of lines) {
+        for (const sym of line) {
+            if (!index.has(sym)) {
+                index.set(sym, distinct.length);
+                distinct.push(sym);
+            }
+        }
+    }
+    const pieces: SetPiece[][] = distinct.map((sym) => ([] as SetPiece[]).concat(...handler.parseSetItems(sym)));
+
+    let symbols: Array<string | null> = pieces.map((p) => nativeBaconSymbol(p));
+    const images: LatexImage[] = [];
+    let font = '\\ctfont';
+    if (symbols.some((sym) => sym === null)) {
+        // Combining characters are drawn with the encoder's alternate font
+        handler.getFontClass();
+        await handler.ensureAltFontReady();
+        handler.setupCanvas();
+        const defaultSize = (16 * handler.state.zoom) / 100;
+        const bitmaps: string[] = handler.buildSetBitmaps(pieces);
+        symbols = bitmaps.map((img, i) => {
+            const m =
+                /src="data:image\/png;base64,([^"]+)"\s+width="([\d.]+)"\s+height="([\d.]+)"\s+style="vertical-align:\s*-?([\d.]+)px;?"/.exec(
+                    img
+                );
+            if (!m) {
+                return '?';
+            }
+            const path = `images/baconian-q${qnum}-${i + 1}.png`;
+            images.push({ path, base64: m[1] });
+            // Scale so the encoder's default font size equals 1em here
+            const height = (Number(m[3]) / defaultSize).toFixed(3);
+            const drop = (Number(m[4]) / defaultSize).toFixed(3);
+            return `\\raisebox{-${drop}em}{\\includegraphics[height=${height}em]{${path}}}`;
+        });
+    } else if (pieces.some((p) => p.some((piece) => piece.wrappers.some((w) => w.tag === 'b' || w.tag === 'strong')))) {
+        font = BACON_PLAIN_FONT;
+    }
+
+    // One tabular row per cipher line with room below each to write in the
+    // decoded letters (about two blank lines, like the verbatim ciphertext;
+    // \baselineskip is zero inside a tabular, hence em); adjustbox shrinks the
+    // block if a line is too wide.
+    const rows = lines.map((line) => line.map((sym) => symbols[index.get(sym) as number]).join('')).join('\\\\[3.6em]\n');
+    const body =
+        `\\par\\vspace{\\baselineskip}\n{\\Large${font}\n\\begin{center}\n` +
+        `\\hspace*{-20pt}\\begin{adjustbox}{max width=\\linewidth}\n` +
+        `\\begin{tabular}{@{}l@{}}\n${rows}\n\\end{tabular}\n\\end{adjustbox}\n\\end{center}}\n` +
+        `\\par\\vspace{\\baselineskip}`;
+    return { body, images };
 }
 
 function buildHillLatex(s: IState): QuestionData {
@@ -962,7 +1154,7 @@ function buildHillLatex(s: IState): QuestionData {
     }
 
     const q = buildQuestionIntro(value, bonus, s,
-        `Decode this phrase that was encoded using the \\textbf{Hill} cipher and the encoding key \\textbf{${keyword}}.`);
+        `Decode this phrase that was encoded using the \\textbf{Hill} cipher and the encoding key ${ctf(keyword)}.`);
     const latex =
         `${q}\n` +
         `${matrix}\n\n ${centeredVerbatim(formatted)}\n\\vfill\n\\uplevel{\\hrulefill}`;
@@ -1009,25 +1201,25 @@ function buildNihilistLatex(s: IState): QuestionData {
         const idx = ptClean.indexOf(crib);
         if (ptClean.startsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher. ` +
-                `You are told that the keyword used is between 3 and 7 letters long and the plaintext begins with \\textbf{${crib}}.`;
+                `You are told that the keyword used is between 3 and 7 letters long and the plaintext begins with ${ctf(crib)}.`;
         } else if (ptClean.endsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher. ` +
-                `You are told that the keyword used is between 3 and 7 letters long and the plaintext ends with \\textbf{${crib}}.`;
+                `You are told that the keyword used is between 3 and 7 letters long and the plaintext ends with ${ctf(crib)}.`;
         } else {
             const units = encoded.slice(idx, idx + crib.length).join(' ');
             fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher. ` +
-                `You are told the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher units (${units}) decode to be \\textbf{${crib}}.`;
+                `You are told the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher units (${ctf(units)}) decode to be ${ctf(crib)}.`;
         }
     } else if (operation === 'decode') {
         fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher ` +
-            `with a keyword of \\textbf{${keyword}} and a Polybius key of \\textbf{${polybiusKey}}.`;
+            `with a keyword of ${ctf(keyword)} and a Polybius key of ${ctf(polybiusKey)}.`;
     } else {
         fallback = `Decode this phrase that was encoded using the \\textbf{Nihilist Substitution} cipher.`;
     }
     const q = buildQuestionIntro(value, bonus, s, fallback);
 
     const latex =
-        q + `\n\n \\Large{\n\\begin{Verbatim}[formatcom=\\ctfont]\n${y}\n\n\\end{Verbatim}\n}\n${NIH_TABLE}\n\\vfill\n\\uplevel{\\hrulefill}`;
+        q + `\n\n \\Large{\n\\begin{Verbatim}[formatcom=\\ctfont]\n${y}\n\n\\end{Verbatim}\n}\n${gridBeside(NIH_TABLE, y)}\n\\vfill\n\\uplevel{\\hrulefill}`;
     return {
         latex,
         answer: keyAnswerText(pt),
@@ -1062,18 +1254,18 @@ function buildPortaLatex(s: IState): QuestionData {
         const idx = ptClean.indexOf(crib);
         if (ptClean.startsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Porta} cipher. ` +
-                `You are told the plaintext begins with \\textbf{${crib}}.`;
+                `You are told the plaintext begins with ${ctf(crib)}.`;
         } else if (ptClean.endsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Porta} cipher. ` +
-                `You are told the plaintext ends with \\textbf{${crib}}.`;
+                `You are told the plaintext ends with ${ctf(crib)}.`;
         } else {
             const ctChunk = ctStr.slice(idx, idx + crib.length);
             fallback = `Decode this phrase that was encoded using the \\textbf{Porta} cipher. ` +
-                `You are told the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher characters (${ctChunk}) decode to be \\textbf{${crib}}.`;
+                `You are told the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher characters (${ctf(ctChunk)}) decode to be ${ctf(crib)}.`;
         }
     } else if (operation === 'decode') {
         fallback = `Decode this phrase that was encoded using the \\textbf{Porta} cipher ` +
-            `with a keyword of \\textbf{${keyword}}.`;
+            `with a keyword of ${ctf(keyword)}.`;
     } else {
         fallback = `Decode this phrase that was encoded using the \\textbf{Porta} cipher.`;
     }
@@ -1119,9 +1311,9 @@ function buildAffineLatex(s: IState): QuestionData {
         let nhint: string;
         if (crib.length === 2) {
             const ctCrib = crib.split('').map((c: string) => handler.affinechar(c)).join('');
-            nhint = `ciphertext \\textbf{${ctCrib}} decodes to \\textbf{${crib}}`;
+            nhint = `ciphertext ${ctf(ctCrib)} decodes to ${ctf(crib)}`;
         } else {
-            nhint = `the plaintext contains \\textbf{${crib}}`;
+            nhint = `the plaintext contains ${ctf(crib)}`;
         }
         fallback = `Decode this phrase that was encoded using the \\textbf{Affine} cipher. ` +
             `You are told that ${nhint}.`;
@@ -1174,13 +1366,13 @@ function buildFracMorseLatex(s: IState): QuestionData {
     if (crib && ptClean.includes(crib)) {
         if (ptClean.startsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Fractionated Morse} cipher. ` +
-                `You are told the plaintext begins with \\textbf{${crib}}.${hintSuffix}`;
+                `You are told the plaintext begins with ${ctf(crib)}.${hintSuffix}`;
         } else if (ptClean.endsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Fractionated Morse} cipher. ` +
-                `You are told the plaintext ends with \\textbf{${crib}}.${hintSuffix}`;
+                `You are told the plaintext ends with ${ctf(crib)}.${hintSuffix}`;
         } else {
             fallback = `Decode this phrase that was encoded using the \\textbf{Fractionated Morse} cipher. ` +
-                `You are told the plaintext contains \\textbf{${crib}}.${hintSuffix}`;
+                `You are told the plaintext contains ${ctf(crib)}.${hintSuffix}`;
         }
     } else if (hint) {
         fallback = `Decode this phrase that was encoded using the \\textbf{Fractionated Morse} cipher. ${hint}`;
@@ -1235,23 +1427,23 @@ function buildCheckerboardLatex(s: IState): QuestionData {
         const idx = ptClean.indexOf(cribTarget);
         let c: string;
         if (ptClean.startsWith(cribTarget)) {
-            c = `the plaintext begins with \\textbf{${cribTarget}}`;
+            c = `the plaintext begins with ${ctf(cribTarget)}`;
         } else if (ptClean.endsWith(cribTarget)) {
-            c = `the plaintext ends with \\textbf{${cribTarget}}`;
+            c = `the plaintext ends with ${ctf(cribTarget)}`;
         } else {
             const cribPairs = pairs.slice(idx, idx + cribTarget.length).join(' ');
-            c = `characters ${idx + 1}-${idx + cribTarget.length} (\\textbf{${cribPairs}}) decode to \\textbf{${cribTarget}}`;
+            c = `characters ${idx + 1}-${idx + cribTarget.length} (${ctf(cribPairs)}) decode to ${ctf(cribTarget)}`;
         }
         fallback = `Decode this phrase that was encoded using the \\textbf{Checkerboard} cipher. ` +
             `You are told that ${c}.`;
     } else {
         fallback = `Decode this phrase that was encoded using the \\textbf{Checkerboard} cipher ` +
-            `with a polybius keyword of \\textbf{${polyKey}}.`;
+            `with a Polybius key of ${ctf(polyKey)}.`;
     }
     const q = buildQuestionIntro(value, bonus, s, fallback);
 
     const latex =
-        q + `\n\n \\Large{\n\\begin{Verbatim}[formatcom=\\ctfont]\n${out}\n\n\\end{Verbatim}\n}\n${CB_TABLE}\n\\vfill\n\\uplevel{\\hrulefill}`;
+        q + `\n\n \\Large{\n\\begin{Verbatim}[formatcom=\\ctfont]\n${out}\n\n\\end{Verbatim}\n}\n${gridBeside(CB_TABLE, out)}\n\\vfill\n\\uplevel{\\hrulefill}`;
     return {
         latex,
         answer: keyAnswerText(pt),
@@ -1298,25 +1490,25 @@ function buildHomophonicLatex(s: IState): QuestionData {
         const ctChunk = encoded.slice(idx, idx + crib.length).join(' ');
         if (ptClean.startsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher. ` +
-                `You are told that the keyword used is 4 letters long and the plaintext begins with \\textbf{${crib}}.`;
+                `You are told that the keyword used is 4 letters long and the plaintext begins with ${ctf(crib)}.`;
         } else if (ptClean.endsWith(crib)) {
             fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher. ` +
-                `You are told that the keyword used is 4 letters long and the plaintext ends with \\textbf{${crib}}.`;
+                `You are told that the keyword used is 4 letters long and the plaintext ends with ${ctf(crib)}.`;
         } else {
             fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher. ` +
-                `You are told that the keyword used is 4 letters long and the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher units (\\textbf{${ctChunk}}) decode to be \\textbf{${crib}}.`;
+                `You are told that the keyword used is 4 letters long and the ${ordinal(idx + 1)} through ${ordinal(idx + crib.length)} cipher units (${ctf(ctChunk)}) decode to be ${ctf(crib)}.`;
         }
     } else if (hintType !== 'None' && hint) {
         if (hintType === 'Subject') {
             fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher ` +
-                `with a keyword of \\textbf{${keyword}} about ${hint}.`;
+                `with a keyword of ${ctf(keyword)} about ${hint}.`;
         } else {
             fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher ` +
-                `with a keyword of \\textbf{${keyword}}. You are told that \\textbf{${hint}}.`;
+                `with a keyword of ${ctf(keyword)}. You are told that \\textbf{${hint}}.`;
         }
     } else {
         fallback = `Decode this phrase that was encoded using the \\textbf{Homophonic} cipher ` +
-            `with a keyword of \\textbf{${keyword}}.`;
+            `with a keyword of ${ctf(keyword)}.`;
     }
     const q = buildQuestionIntro(value, bonus, s, fallback);
 
@@ -1349,7 +1541,7 @@ function buildColumnarLatex(s: IState): QuestionData {
 
     const colFallback =
         `Decode this phrase that was encoded using the \\textbf{Complete Columnar} cipher. ` +
-        (crib ? `You are told that the plaintext contains \\textbf{${crib}}.` : '');
+        (crib ? `You are told that the plaintext contains ${ctf(crib)}.` : '');
     const q = buildQuestionIntro(value, bonus, s, colFallback);
 
     const latex = q + `\n\n ${centeredVerbatim(formatted)}\n\\vfill\n\\uplevel{\\hrulefill}`;
@@ -1518,6 +1710,28 @@ function formatCryptarithmEquation(eq: string, mapping: Record<string, number>):
     return lines.join('\n');
 }
 
+/**
+ * Letter-by-digit working grid for a cryptarithm: a header row of the digits
+ * and one bold row label per letter, with empty cells to cross out in.
+ */
+function cryptarithmGrid(letters: string[], base: number): string {
+    const header =
+        '\\multicolumn{1}{c}{}' +
+        Array.from({ length: base }, (_, d) => `&\\multicolumn{1}{c}{\\textbf{${d}}}`).join('') +
+        '\\\\\n';
+    const rows = letters
+        .map((l) => `${l}${'&'.repeat(base)}\\\\\n\\cline{2-${base + 1}}\n`)
+        .join('');
+    return (
+        '{\\normalsize\\setlength{\\tabcolsep}{0pt}\\renewcommand{\\arraystretch}{1}%\n' +
+        `\\begin{tabular}[t]{>{\\bfseries\\rule[-0.2cm]{0pt}{0.6cm}}C{0.5cm}|*{${base}}{C{0.5cm}|}}\n` +
+        header +
+        `\\cline{2-${base + 1}}\n` +
+        rows +
+        '\\end{tabular}}'
+    );
+}
+
 function buildCryptarithmLatex(s: IState): QuestionData {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const st = s as any;
@@ -1566,14 +1780,36 @@ function buildCryptarithmLatex(s: IState): QuestionData {
 
     // Format the multi-line equation display
     const equationLines = formatCryptarithmEquation(problemText, mapping);
-    const verbatimBody = `Base 10 ${opLabel}\nAnswer: ${solValues || soltext || problemText}\n\n${equationLines}\n`;
+    // Letters to solve for, alphabetized, one row each in the working grid
+    // (the ACA "gives root" wording is not part of the puzzle).
+    const letters = Array.from(new Set(upper.replace(/GIVESROOT/g, '').replace(/[^A-Z]/g, ''))).sort();
 
     const cryptFallback =
         `Solve this \\textbf{cryptarithm} for ${mathNums}. ` +
         `Write out your final answer and $\\boxed{\\text{box}}$ it.`;
     const q = buildQuestionIntro(value, bonus, s, cryptFallback);
-    const body = `${centeredVerbatim(verbatimBody.replace(/\n+$/, ''))}\n`;
-    const latex = `${q}\n\\parskip 1cm\n\n${body}\\vfill\n\\uplevel{\\hrulefill}`;
+
+    // Equation on the left; the base/answer header and the letter-by-digit
+    // working grid on the right.  Narrow equations are nudged in from the
+    // margin; wide ones (long multiplication/division work) use the full
+    // left column.
+    const eqWidth = Math.max(...equationLines.split('\n').map((l) => l.length));
+    const eqIndent = eqWidth <= 20 ? '\\hspace*{1cm}' : '';
+    // The right column holds about 28 \Large Courier characters; step the
+    // header down a size or two for long answers so it stays in the column.
+    const answerLine = `Answer: ${solValues || soltext || problemText}`;
+    const headerWidth = Math.max(answerLine.length, `Base 10 ${opLabel}`.length);
+    const headerSize = headerWidth <= 28 ? '\\Large' : headerWidth <= 34 ? '\\large' : '\\normalsize';
+    const latex =
+        `${q}\n\\parskip 1cm\n\n\\par\\vspace{\\baselineskip}\n` +
+        `\\noindent\\begin{minipage}[t]{0.45\\linewidth}\n` +
+        `${eqIndent}{\\Large\\begin{BVerbatim}[formatcom=\\ctfont,baseline=t]\n${equationLines}\n\\end{BVerbatim}\n}\n` +
+        `\\end{minipage}\\hfill\n` +
+        `\\begin{minipage}[t]{0.53\\linewidth}\n\\centering\n` +
+        `{${headerSize}\\begin{BVerbatim}[formatcom=\\ctfont,baseline=t]\n` +
+        `Base 10 ${opLabel}\n${answerLine}\n\\end{BVerbatim}\n}\n\n` +
+        `\\vspace{1cm}\n${cryptarithmGrid(letters, 10)}\n` +
+        `\\end{minipage}\n\\par\\vspace{\\baselineskip}\n\\vfill\n\\uplevel{\\hrulefill}`;
 
     // Answer key shows the decoded solution text in bold (via the keyword slot),
     // followed by the digit values it decodes from; if not solved, fall back to
@@ -1593,7 +1829,7 @@ function buildCryptarithmLatex(s: IState): QuestionData {
 
 // ─── Dispatch: state → QuestionData ───────────────────────────────────────────
 
-function stateToQuestionData(s: IState): QuestionData | null {
+async function stateToQuestionData(s: IState, qnum: number): Promise<QuestionData | null> {
     try {
         switch (s.cipherType) {
             case ICipherType.Aristocrat:
@@ -1605,7 +1841,7 @@ function stateToQuestionData(s: IState): QuestionData | null {
             case ICipherType.Caesar:
                 return buildCaesarLatex(s);
             case ICipherType.Baconian:
-                return buildBaconianLatex(s);
+                return await buildBaconianLatex(s, qnum);
             case ICipherType.Hill:
                 return buildHillLatex(s);
             case ICipherType.NihilistSubstitution:
@@ -1802,11 +2038,12 @@ function buildLatex(
     {\\LARGE \\tournament} \\\\ \\vspace{0.4cm}
     {\\LARGE \\compdate}
 \\end{center}
-%%% ADD COVER ART IMAGE FILE "xcoverart.png" %%%
+%%% Cover image: set \\covername in EDIT_DEFINITIONS.tex. Skipped until the file is uploaded. %%%
+\\IfFileExists{\\covername}{%
 \\begin{figure}[h]
     \\centering
-    \\includegraphics[height=200pt]{xcoverart.png} 
-\\end{figure}
+    \\includegraphics[height=\\keycoversize]{\\covername}
+\\end{figure}}{}
 
 \\vspace{2cm}
 
@@ -1869,15 +2106,18 @@ ${answerLines.join('')}
 \\usepackage{comment}
 \\usepackage{wasysym}
 \\usepackage{fancyvrb}
-% Bold font for the ciphertext verbatim blocks: Latin Modern typewriter has a
-% real bold face (Computer Modern's cmtt does not), pinned to T1 encoding so it
-% works alongside the document's T2A default.
-\\newcommand{\\ctfont}{\\fontencoding{T1}\\fontfamily{lmtt}\\fontseries{b}\\selectfont}
+% Bold Courier (TeX Gyre Cursor) for the ciphertext blocks, worksheet tables
+% and inline cribs/keywords.
+\\newcommand{\\ctfont}{\\fontencoding{T1}\\fontfamily{qcr}\\fontseries{b}\\selectfont}
 \\usepackage[nodisplayskipstretch]{setspace}
 \\usepackage{lastpage}
 \\usepackage[table]{xcolor}
-\\usepackage[T2A]{fontenc}
+\\usepackage[T1]{fontenc}
+\\usepackage{tgcursor}
+\\DeclareFontShape{T1}{cmss}{b}{n}{<->ssub*cmss/bx/n}{}
+\\DeclareFontShape{T1}{cmss}{b}{it}{<->ssub*cmss/bx/it}{}
 \\usepackage{bm}
+\\usepackage{adjustbox}
 \\include{EDIT_DEFINITIONS}
 %%% UNCOMMENT BELOW IF YOU WANT TO SHOW SOLUTIONS %%%
 %\\printanswers
@@ -1931,6 +2171,33 @@ ${answerLines.join('')}
 \\newcommand{\\eps}{\\varepsilon}
 \\newcommand\\tline[2]{$\\underset{\\text{#1}}{\\text{\\underline{\\hspace{#2}}}}$}
 \\newcolumntype{C}[1]{>{\\centering\\arraybackslash}p{#1}} % Define a new column type 'C' for centered fixed-width columns
+\\newcommand{\\kbox}{{\\setlength{\\fboxsep}{0pt}\\framebox[0.5cm]{\\rule[-0.22cm]{0pt}{0.7cm}}}}
+\\newlength{\\anslen}
+% Each question is set in \\cbqbox and placed whole, so it never splits across
+% pages.  \\cbqstart starts a new page once two questions are on it;
+% \\cbqplace notices whether the page builder had to move the question to a
+% fresh page (the page total shrank instead of growing by the box height).
+% exam's \\uplevel ends in \\nobreak, so \\penalty0 is what lets the page break
+% after a question's divider rule instead of before it.
+\\makeatletter
+\\newsavebox{\\cbqbox}
+\\newcount\\cbq@count
+\\newdimen\\cbq@before
+\\newskip\\cbq@parskip
+% A minipage zeroes \\parskip, which is what spaces the question text,
+% ciphertext and tables apart, so \\cbqstart saves it and \\cbqkeepskip
+% restores it inside the box.
+\\newcommand{\\cbqkeepskip}{\\parskip=\\cbq@parskip}
+\\newcommand{\\cbqstart}{\\par\\penalty0 \\global\\cbq@parskip=\\parskip \\ifnum\\cbq@count>1 \\newpage\\global\\cbq@count=0 \\fi}
+\\newcommand{\\cbqplace}{%
+  \\global\\cbq@before=\\pagetotal
+  \\noindent\\usebox{\\cbqbox}\\par
+  \\ifdim\\pagetotal<\\dimexpr\\cbq@before+\\ht\\cbqbox-1pt\\relax
+    \\global\\cbq@count=1
+  \\else
+    \\global\\advance\\cbq@count by 1
+  \\fi}
+\\makeatother
 
 
 \\title{\\textbf{Codebusters \\division}}
@@ -1965,10 +2232,7 @@ ${tqcipher}
 \\end{center}}
 \\par\\vspace{\\baselineskip}
 {\\normalsize
-\\begin{center}
-\\begin{tabular}
-{|m{2cm}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|m{9.675pt}|}
-\\hline
+${letterTableOpen('center', 26)}\\hline
 &A&B&C&D&E&F&G&H&I&J&K&L&M&N&O&P&Q&R&S&T&U&V&W&X&Y&Z\\\\
 \\hline
 Frequency&${tqFreqRow}\\\\
@@ -1988,16 +2252,68 @@ Replacement&&&&&&&&&&&&&&&&&&&&&&&&&&\\\\
 
 \\begin{questions}
 % paste the output from the python script below this line
-${questions
-            .map((q, i) =>
-                q.latex + ((i + 1) % 2 === 0 ? '\n\\newpage' : ''),
-            )
-            .join('\n')}
+${questions.map((q) => keepQuestionTogether(q.latex)).join('\n')}
 % paste the output from the python script above this line
 \\end{questions}
 
 \\end{document}
 `;
+}
+
+/**
+ * Wrap one question in a box that LaTeX will not split across pages, so a
+ * question that does not fit in the space left on a page moves whole to the
+ * next page, and as many questions as fit share a page.  The trailing \\vfill
+ * and divider rule stay outside the box so the leftover space on each page
+ * is still spread between the questions; \\nopagebreak keeps the rule on the
+ * question's page rather than letting it lead the next one.  Bottom alignment plus the final
+ * \\kern leave the box with no depth, so a table hanging below the last
+ * baseline still counts toward the page height.  A question taller than a page
+ * cannot be split either; it runs off the bottom and needs a manual fix.
+ * \\cbqstart/\\cbqplace (see the preamble) cap a page at two questions.
+ */
+function keepQuestionTogether(latex: string): string {
+    const tail = /\s*\\vfill\s*\\uplevel\{\\hrulefill\}\s*$/;
+    const body = latex.replace(tail, '');
+    return (
+        `\\cbqstart\n\\begin{lrbox}{\\cbqbox}\\begin{minipage}[b]{\\linewidth}\\cbqkeepskip\n${body}\n` +
+        `\\par\\kern0pt\n\\end{minipage}\\end{lrbox}\n\\cbqplace\n\\nopagebreak\\vfill\\nopagebreak\n\\uplevel{\\hrulefill}`
+    );
+}
+
+/**
+ * Build EDIT_DEFINITIONS.tex for the export zip, filling in what the test
+ * already knows (division, timed question points, bonus question numbers) and leaving the template's placeholders for the rest.
+ */
+function buildDefinitionsTex(test: ITest, questions: QuestionData[], tqState: IState | null): string {
+    const bonusNums = questions.map((q, i) => (q.isBonus ? String(i + 1) : '')).filter((n) => n !== '');
+    let bonus = 'INSERT BONUS QUESTION NUMBERS';
+    if (bonusNums.length === 1) {
+        bonus = bonusNums[0];
+    } else if (bonusNums.length === 2) {
+        bonus = `${bonusNums[0]} and ${bonusNums[1]}`;
+    } else if (bonusNums.length > 2) {
+        bonus = `${bonusNums.slice(0, -1).join(', ')}, and ${bonusNums[bonusNums.length - 1]}`;
+    }
+    const divLetter = (test.testtype ?? '').charAt(0).toUpperCase();
+    const division = ['A', 'B', 'C'].includes(divLetter) ? `Division ${divLetter}` : 'INSERT DIVISION';
+    const tqValue = tqState?.points ?? 250;
+    return [
+        '\\def\\writers{INSERT WRITERS}',
+        '\\def\\tournament{XXXX Invitational}',
+        '\\def\\compdate{DD MONTH YEAR}',
+        `\\def\\bonus{${bonus}}`,
+        `\\def\\division{${division}}`,
+        `\\def\\tqvalue{${tqValue}}`,
+        '\\def\\covername{COVER IMAGE NAME}',
+        '\\def\\testcoversize{200pt}',
+        '\\def\\keycoversize{200pt}',
+        '\\def\\tqphrase{PHRASE HERE}',
+        '%% Upload a cover image into the file tree and put the name of the file in the COVER IMAGE NAME ' +
+            'spot (with the appropriate file extension). The cover is left out until that file exists. ' +
+            'Adjust its size with the two parameters above (first being the test document, second being the key document)',
+        '',
+    ].join('\n');
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -2006,24 +2322,31 @@ ${questions
  * Generate LaTeX source for a complete exam and its answer key.
  *
  * @param testData - The sourceTestData object returned by `generateTestData(test)`
- * @returns `{ testTex, keyTex }` — two complete .tex strings ready to save
+ * @returns `{ testTex, keyTex, definitionsTex, images }`: the TEST.tex and
+ *   KEY.tex documents, a pre-filled EDIT_DEFINITIONS.tex, and any image files
+ *   (Baconian symbols) the test references
  */
-export function generateTestLatex(testData: sourceTestData): { testTex: string; keyTex: string } {
+export async function generateTestLatex(
+    testData: sourceTestData
+): Promise<{ testTex: string; keyTex: string; definitionsTex: string; images: LatexImage[] }> {
     const test = testData['TEST.0'] as ITest;
 
     const tqState: IState | null =
         test.timed !== -1 ? (testData[`CIPHER.${test.timed}`] as IState) ?? null : null;
 
     const questions: QuestionData[] = [];
+    const images: LatexImage[] = [];
     for (const qIdx of test.questions) {
         const state = testData[`CIPHER.${qIdx}`] as IState | undefined;
         if (!state) continue;
-        const qd = stateToQuestionData(state);
+        const qd = await stateToQuestionData(state, questions.length + 1);
         if (!qd) continue;
         questions.push(qd);
+        images.push(...(qd.images ?? []));
     }
 
     const testTex = buildLatex(test, questions, tqState, false);
     const keyTex = buildLatex(test, questions, tqState, true);
-    return { testTex, keyTex };
+    const definitionsTex = buildDefinitionsTex(test, questions, tqState);
+    return { testTex, keyTex, definitionsTex, images };
 }

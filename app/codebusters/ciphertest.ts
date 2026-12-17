@@ -22,8 +22,10 @@ import { pushLinkedTest, withCloudSyncSuppressed } from './cloudtestsync';
 import { waitForCloudAuth } from './cloudauth';
 import CipherScoreSheetGenerator from './cipherscoresheetgenerator';
 import { generateTestLatex } from './ciphertestlatexer';
+import * as JSZip from 'jszip';
+import { COVER_TEX, REF_TEX } from './latextemplate';
 
-const OVERLEAF_TEMPLATE_URL = 'https://www.overleaf.com/read/yxjtjdcgykgp#aa9620';
+const OVERLEAF_PROJECTS_URL = 'https://www.overleaf.com/project';
 
 export interface SortableEntry {
     weight: number;
@@ -570,32 +572,36 @@ export class CipherTest extends CipherEncoder {
         const list = $('<ol/>');
         list.append(
             $('<li/>').html(
-                `You must allow the website to download multiple files at once. This can be done by clicking the "Allow" button in the browser's download prompt after pressing the "I Understand" button.`
+                'The export downloads one <code>-LaTeX.zip</code> file that is a complete Overleaf project: ' +
+                '<code>TEST.tex</code>, <code>KEY.tex</code>, the cover page, the reference sheet ' +
+                '(<code>REF.tex</code>), <code>EDIT_DEFINITIONS.tex</code>, and any generated Baconian images.'
             )
         );
         list.append(
             $('<li/>').html(
-                `The generated Test and Key should be pasted in on a copy of <a href="${OVERLEAF_TEMPLATE_URL}" target="_blank">this Overleaf template</a> to completely ` +
-                `replace the respective Test and Key documents.`
+                `In <a href="${OVERLEAF_PROJECTS_URL}" target="_blank">Overleaf</a>, choose ` +
+                '<strong>New Project &rarr; Upload Project</strong> and select the zip. Do not unzip it first.'
             )
         );
         list.append(
             $('<li/>').html(
-                'The items in the <code>EDIT_DEFINITIONS.tex</code> file should be populated with their corresponding values. Instructions for putting a cover image are included in comments in this file.'
-            )
-        );
-        list.append(
-            $('<li/>').text(
-                'Baconians must be manually inputted (this is due to their storage as HTML elements in ' +
-                'the JSON to support fancy types). Fancy Baconians should be imported as included pdfs ' +
-                '(example shown in video below).'
+                'Fill in <code>EDIT_DEFINITIONS.tex</code>: the writers, the date, and the phrase for the timed ' +
+                'question, plus the tournament name. The division, timed question points, and bonus question numbers are ' +
+                'filled in from the test, so just check them. To add a cover image, upload it to the project and ' +
+                'put its file name in <code>\\covername</code>; the cover is left out until then.'
             )
         );
         list.append(
             $('<li/>').html(
-                'The spacing in the test must be generally audited to avoid questions going over multiple ' +
-                'pages. You can solve this by adding/removing <code>\\newpage</code> elements where ' +
-                'necessary between questions.'
+                '<code>TEST.tex</code> should be the main document. To compile the key or the reference sheet, ' +
+                'change <strong>Main document</strong> in the Overleaf Menu to <code>KEY.tex</code> or ' +
+                '<code>REF.tex</code>.'
+            )
+        );
+        list.append(
+            $('<li/>').html(
+                'Questions are never split across pages and at most two go on a page. A single question ' +
+                'taller than a page runs off the bottom and has to be fixed by hand.'
             )
         );
         list.append(
@@ -637,7 +643,12 @@ export class CipherTest extends CipherEncoder {
      * Trigger a plain-text file download in the browser.
      */
     public downloadText(filename: string, content: string): void {
-        const blob = new Blob([content], { type: 'text/plain' });
+        this.downloadBlob(filename, new Blob([content], { type: 'text/plain' }));
+    }
+    /**
+     * Trigger a file download of arbitrary content in the browser.
+     */
+    public downloadBlob(filename: string, blob: Blob): void {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -648,23 +659,31 @@ export class CipherTest extends CipherEncoder {
         URL.revokeObjectURL(url);
     }
     /**
-     * Generate and download the two .tex files ({Name}-Test.tex and {Name}-Key.tex).
+     * Generate the test and download it as {Name}-LaTeX.zip, a complete Overleaf
+     * project: TEST.tex, KEY.tex, a pre-filled EDIT_DEFINITIONS.tex, the
+     * template's COVER.tex and REF.tex, and any generated images.
      * Called after the user confirms the LaTeX warning dialog.
      * LaTeX generation runs entirely in TypeScript — no external server required.
      * @param entry Test index to export
      */
-    public exportTestToLatex(entry: number): void {
+    public async exportTestToLatex(entry: number): Promise<void> {
         const testdata = this.getTestEntry(entry);
         const testDataMap = this.generateTestData(testdata);
         const safeName = (testdata.title || 'Test').replace(/[^a-zA-Z0-9 ]/g, '').trim() || 'Test';
 
         try {
-            const { testTex, keyTex } = generateTestLatex(testDataMap);
-            this.downloadText(`${safeName}-Test.tex`, testTex);
-            // Small delay so both downloads register cleanly in the browser
-            setTimeout(() => {
-                this.downloadText(`${safeName}-Key.tex`, keyTex);
-            }, 200);
+            const { testTex, keyTex, definitionsTex, images } = await generateTestLatex(testDataMap);
+            const archive = new JSZip();
+            archive.file('TEST.tex', testTex);
+            archive.file('KEY.tex', keyTex);
+            archive.file('EDIT_DEFINITIONS.tex', definitionsTex);
+            archive.file('COVER.tex', COVER_TEX);
+            archive.file('REF.tex', REF_TEX);
+            for (const image of images) {
+                archive.file(image.path, image.base64, { base64: true });
+            }
+            const zip = await archive.generateAsync({ type: 'blob' });
+            this.downloadBlob(`${safeName}-LaTeX.zip`, zip);
         } catch (err) {
             alert(`LaTeX export failed:\n${String(err)}`);
         }
@@ -2308,7 +2327,7 @@ export class CipherTest extends CipherEncoder {
             .off('click')
             .on('click', () => {
                 $('#latexWarningDLG').foundation('close');
-                window.open(OVERLEAF_TEMPLATE_URL, '_blank');
+                window.open(OVERLEAF_PROJECTS_URL, '_blank');
                 if (this.latexExportEntry >= 0) {
                     this.exportTestToLatex(this.latexExportEntry);
                     this.latexExportEntry = -1;

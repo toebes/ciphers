@@ -158,8 +158,8 @@ interface BaconianWordsSolverData {
      * verify pattern candidates (the solver "cheats" by knowing the answer) */
     plainAnswer: string[];
 }
-type SetWrapper = { tag: string; className: string | null; style: string };
-type SetPiece = { text: string; wrappers: SetWrapper[] };
+export type SetWrapper = { tag: string; className: string | null; style: string };
+export type SetPiece = { text: string; wrappers: SetWrapper[] };
 type SetDecoration = { line: string; color: string };
 type SetRun = {
     text: string; font: string; size: number; color: string;

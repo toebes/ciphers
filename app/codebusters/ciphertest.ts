@@ -1277,20 +1277,19 @@ export class CipherTest extends CipherEncoder {
             $('<option />', { value: ICipherType.Aristocrat }).html('New Aristocrat')
         );
         // Only offer existing Aristocrats if there is one not already on the test
+        // (a cloud test can always copy one from another test)
+        let hasExisting = this.cloudEditMode;
         const test = this.getTestEntry(this.state.test);
         const cipherCount = this.getCipherCount();
-        for (let entry = 0; entry < cipherCount; entry++) {
-            if (
+        for (let entry = 0; entry < cipherCount && !hasExisting; entry++) {
+            hasExisting =
                 !test.questions.includes(entry) &&
-                this.isTimedAristocrat(this.getFileEntry(entry))
-            ) {
-                select.append(
-                    $('<option/>', { value: ICipherType.None }).html(
-                        '**Choose Existing Aristocrat**'
-                    )
-                );
-                break;
-            }
+                this.isTimedAristocrat(this.getFileEntry(entry));
+        }
+        if (hasExisting) {
+            select.append(
+                $('<option/>', { value: ICipherType.None }).html('**Choose Existing Aristocrat**')
+            );
         }
         inputgroup.append(select);
         return inputgroup;
@@ -1347,7 +1346,7 @@ export class CipherTest extends CipherEncoder {
         if (test.timed !== -1) {
             cipherCount--;
         }
-        if (cipherCount > 0) {
+        if (cipherCount > 0 || this.cloudEditMode) {
             select.append(
                 $('<option/>', { value: ICipherType.None }).html('**Choose Existing Cipher**')
             );

@@ -1,14 +1,22 @@
 import 'foundation-sites';
 import { Sortable } from '@shopify/draggable';
 import { BoolMap, cloneObject, StringMap } from '../common/ciphercommon';
-import { ITest, ITestType, menuMode, toolMode, CipherHandler } from '../common/cipherhandler';
+import { IState, ITest, ITestType, menuMode, toolMode, CipherHandler } from '../common/cipherhandler';
 import { getCipherTitle, ICipherType } from '../common/ciphertypes';
 import { JTButtonItem } from '../common/jtbuttongroup';
 import { JTFLabeledInput } from '../common/jtflabeledinput';
 import { JTTable } from '../common/jttable';
-import { buttonInfo, CipherTest, ITestState } from './ciphertest';
+import { buttonInfo, CipherTest, ITestState, sourceTestData } from './ciphertest';
 import { IEncoderState } from './cipherencoder';
 import { JTFDialog } from '../common/jtfdialog';
+import { listMyCloudTests } from './cloudstore';
+import { cloudPayloadToSource } from './cloudsync';
+
+/** A local or cloud test whose questions can be copied onto a cloud test */
+interface CopySource {
+    title: string;
+    data: sourceTestData;
+}
 
 type Bounds = Readonly<{ min: number; max: number }>;
 
@@ -484,7 +492,7 @@ export class CipherTestGenerator extends CipherTest {
         let result = null;
         const cipherCount = this.getCipherCount();
         $('#okopen').attr('disabled', 'disabled');
-        if (cipherCount === 0) {
+        if (cipherCount === 0 && !this.cloudEditMode) {
             result = $('<div/>', {
                 class: 'callout warning filelist',
                 id: 'files',
@@ -532,6 +540,102 @@ export class CipherTestGenerator extends CipherTest {
     }
 
     /**
+     * Gather everything in the user's local storage which can be copied onto a cloud test
+     * @returns Local tests plus an entry for any questions which aren't on a test
+     */
+    private getLocalCopySources(): CopySource[] {
+        const result: CopySource[] = [];
+        // Temporarily step out of the isolated cloud edit storage to read the local entries
+        this.cloudEditMode = false;
+        this.initToolModeSettings();
+        try {
+            const used = new Set<number>();
+            const testCount = this.getTestCount();
+            for (let entry = 0; entry < testCount; entry++) {
+                const test = this.getTestEntry(entry);
+                [test.timed, ...test.questions].forEach((qnum) => used.add(qnum));
+                result.push({
+                    title: `Local: ${test.title || `Test ${entry + 1}`}`,
+                    data: this.generateTestData(test),
+                });
+            }
+            const unused: sourceTestData = {};
+            const cipherCount = this.getCipherCount();
+            for (let entry = 0; entry < cipherCount; entry++) {
+                if (!used.has(entry)) {
+                    unused[`CIPHER.${entry}`] = this.getFileEntry(entry);
+                }
+            }
+            result.push({ title: 'Local: Questions not on a test', data: unused });
+        } finally {
+            this.cloudEditMode = true;
+            this.initToolModeSettings();
+        }
+        return result;
+    }
+    /**
+     * Find all the tests which can be copied from when editing a cloud test.
+     * The local ones are available immediately, the cloud ones are added once they load.
+     * @param add Routine to call with each test
+     */
+    private async loadCopySources(add: (source: CopySource) => void): Promise<void> {
+        this.getLocalCopySources().forEach(add);
+        try {
+            for (const cloud of await listMyCloudTests()) {
+                const data = cloudPayloadToSource(cloud.payload);
+                if (cloud.extId !== this.cloudEditExtId && data !== null) {
+                    add({ title: `Cloud: ${cloud.title}`, data });
+                }
+            }
+        } catch (e) {
+            console.error('Unable to load cloud tests', e);
+            alert('Unable to load your cloud tests.');
+        }
+    }
+    /**
+     * Copy a question from another test into the current storage.
+     * This goes through the import code so that the question HTML gets filtered.
+     * @param state Question to copy
+     * @returns New entry number or -1 if it was not a valid question
+     */
+    private copyQuestion(state: IState): number {
+        const entry = this.getCipherCount();
+        this.processTestXML({ 'CIPHER.0': cloneObject(state ?? {}) }, false, true, true);
+        return this.getCipherCount() > entry ? entry : -1;
+    }
+    /**
+     * Add the questions from another test to the existing cipher dialog
+     * @param files Selection list to add to
+     * @param source Test to pick the questions from
+     * @param aristocratOnly Only list ciphers that can be the timed question
+     */
+    private addCopyOptions(
+        files: JQuery<HTMLElement>,
+        source: CopySource,
+        aristocratOnly: boolean
+    ): void {
+        const group = $('<optgroup/>', { label: source.title });
+        for (const key of Object.keys(source.data)) {
+            const state = source.data[key] as IEncoderState;
+            if (
+                key.startsWith('CIPHER.') &&
+                state &&
+                (!aristocratOnly || this.isTimedAristocrat(state))
+            ) {
+                const text = state.cipherString || (state.question ?? '').replace(/<[^>]*>/g, '');
+                group.append(
+                    $('<option/>')
+                        .text(`(${getCipherTitle(state.cipherType)}) ${text}`)
+                        .data('state', state)
+                );
+            }
+        }
+        if (group.children().length > 0) {
+            files.append(group);
+        }
+    }
+
+    /**
      * Put up a dialog to select a cipher to load
      */
     public addExistingCipher(isTimed: boolean): void {
@@ -541,7 +645,11 @@ export class CipherTestGenerator extends CipherTest {
         } else {
             $('#OpenFile .dlgtitle').text('Select existing cipher to add');
         }
-        $('#files').replaceWith(this.getFileList(this.state.cipherType, isTimed));
+        const files = this.getFileList(this.state.cipherType, isTimed);
+        $('#files').replaceWith(files);
+        if (this.cloudEditMode) {
+            void this.loadCopySources((source) => this.addCopyOptions(files, source, isTimed));
+        }
         $('#files')
             .off('change')
             .on('change', (e) => {
@@ -551,9 +659,14 @@ export class CipherTestGenerator extends CipherTest {
         $('#okopen')
             .off('click')
             .on('click', (e) => {
-                const entry = Number($('#files option:selected').val());
+                const selected = $('#files option:selected');
+                const state = selected.data('state') as IState;
+                const entry =
+                    state === undefined ? Number(selected.val()) : this.copyQuestion(state);
                 $('#OpenFile').foundation('close');
-                if (isTimed) {
+                if (entry === -1) {
+                    alert('Unable to copy that question.');
+                } else if (isTimed) {
                     this.gotoSetTimedCipher(entry);
                 } else {
                     this.gotoAddCipher(entry);
@@ -617,7 +730,7 @@ export class CipherTestGenerator extends CipherTest {
      * @returns HTML Elements for the select within a cell
      */
     public makeTestDropdown(): JQuery<HTMLElement> {
-        const result = $('<div>', { class: 'cell large-4 medium-6' })
+        const result = $('<div>', { id: 'appendtst', class: 'cell large-4 medium-6' })
         const inputgroupdiv = $('<div/>', { class: "input-group" })
         const titlespan = $('<span/>', { class: "input-group-label" }).text(`Test`)
 
@@ -633,7 +746,7 @@ export class CipherTestGenerator extends CipherTest {
         const testcount = this.getTestCount()
         for (let test = 0; test < testcount; test++) {
             // Of course skip the test that we are currently on
-            if (test === this.state.test) {
+            if (test === Number(this.state.test)) {
                 continue
             }
             // Add it to the list of options to select
@@ -703,6 +816,29 @@ export class CipherTestGenerator extends CipherTest {
         this.updateOutput();
     }
     /**
+     * Append copies of all the questions from a local or cloud test to this cloud test.
+     * As with appendTest, the timed question fills the timed slot if it is empty.
+     * @param data Test data to append
+     */
+    private appendCopy(data: sourceTestData): void {
+        const test = this.getTestEntry(this.state.test);
+        const from = data['TEST.0'] as ITest;
+        for (const qnum of [from.timed ?? -1, ...from.questions]) {
+            const entry = qnum === -1 ? -1 : this.copyQuestion(data[`CIPHER.${qnum}`] as IState);
+            if (entry === -1) {
+                continue;
+            }
+            if (qnum === from.timed && test.timed === -1) {
+                test.timed = entry;
+            } else {
+                test.questions.push(entry);
+                test.count++;
+            }
+        }
+        this.setTestEntry(this.state.test, test);
+        this.updateOutput();
+    }
+    /**
      * Bring up the dialog to select a test to append and then append it to the current test.
      */
     public appendQuestions(): void {
@@ -718,6 +854,19 @@ export class CipherTestGenerator extends CipherTest {
         $('#okappend').attr('disabled', 'disabled');
         // Populate the list of tests to append
         $('#appendtst').replaceWith(this.makeTestDropdown());
+        if (this.cloudEditMode) {
+            const select = $('#its');
+            void this.loadCopySources((source) => {
+                const from = source.data['TEST.0'] as ITest;
+                if (from) {
+                    select.append(
+                        $('<option/>', { value: 0 })
+                            .text(`${source.title}: ${from.questions.length} questions`)
+                            .data('source', source.data)
+                    );
+                }
+            });
+        }
         // Watch for any change in the selection and enable the OK button when they select something
         $('#its')
             .prop('selectedIndex', 0)
@@ -730,8 +879,11 @@ export class CipherTestGenerator extends CipherTest {
         $('#okappend')
             .off('click')
             .on('click', (e) => {
+                const data = $('#its option:selected').data('source') as sourceTestData;
                 $('#AppendTest').foundation('close');
-                if (testnum !== -1) {
+                if (data !== undefined) {
+                    this.appendCopy(data);
+                } else if (testnum !== -1) {
                     this.appendTest(testnum);
                 }
             });

@@ -124,8 +124,8 @@ function isValidEmail(email: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-/** Build listing metadata from a Firestore document. */
-function toMeta(docId: string, data: any, uid: string): CloudTestMeta {
+/** Build the cloud test data from a Firestore document. */
+function toCloudTest(docId: string, data: any, uid: string): CloudTestData {
     return {
         extId: docIdToExtId(docId),
         title: data.title ?? 'Untitled Test',
@@ -138,6 +138,7 @@ function toMeta(docId: string, data: any, uid: string): CloudTestMeta {
         isOwner: data.ownerUid === uid,
         revision: data.revision ?? 0,
         updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toMillis() : null,
+        payload: data.payload ?? '',
     };
 }
 
@@ -244,11 +245,7 @@ export async function getCloudTest(extId: string): Promise<CloudTestData | null>
     if (!snap.exists()) {
         return null;
     }
-    const data = snap.data();
-    return {
-        ...toMeta(snap.id, data, user.uid),
-        payload: data.payload ?? '',
-    };
+    return toCloudTest(snap.id, snap.data(), user.uid);
 }
 
 /**
@@ -267,7 +264,7 @@ export async function deleteCloudTest(extId: string): Promise<void> {
  * or pending (invited by email but not yet claimed).  Pending tests are claimed
  * (email -> uid) on the fly so subsequent loads see them as editor tests.
  */
-export async function listMyCloudTests(): Promise<CloudTestMeta[]> {
+export async function listMyCloudTests(): Promise<CloudTestData[]> {
     const db = getFirebaseDb();
     const user = getCloudUser();
     if (db === undefined || user === null) {
@@ -280,12 +277,12 @@ export async function listMyCloudTests(): Promise<CloudTestMeta[]> {
         getDocs(query(col, where('pendingInvites', 'array-contains', user.email))),
     ]);
 
-    const byId = new Map<string, CloudTestMeta>();
+    const byId = new Map<string, CloudTestData>();
     for (const d of ownedSnap.docs) {
-        byId.set(d.id, toMeta(d.id, d.data(), user.uid));
+        byId.set(d.id, toCloudTest(d.id, d.data(), user.uid));
     }
     for (const d of editorSnap.docs) {
-        byId.set(d.id, toMeta(d.id, d.data(), user.uid));
+        byId.set(d.id, toCloudTest(d.id, d.data(), user.uid));
     }
     // Claim any pending invites addressed to this user, then include them.
     for (const d of pendingSnap.docs) {
@@ -295,7 +292,7 @@ export async function listMyCloudTests(): Promise<CloudTestMeta[]> {
                 editorUids: arrayUnion(user.uid),
                 editorEmails: arrayUnion(user.email),
             }).catch((e) => console.error('Unable to claim shared test', e));
-            byId.set(d.id, toMeta(d.id, d.data(), user.uid));
+            byId.set(d.id, toCloudTest(d.id, d.data(), user.uid));
         }
     }
 

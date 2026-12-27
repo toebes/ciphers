@@ -218,7 +218,8 @@ export class CipherBaconianEncoder extends CipherEncoder {
     };
 
     public extraCmdButtons: JTButtonItem[] = [
-        this.suggestABButton
+        this.suggestABButton,
+        { title: 'Randomize Words', color: 'primary', class: 'randwords opfield words' },
     ];
     /** Work canvas for generating images */
     private workCanvas: HTMLCanvasElement;
@@ -1338,9 +1339,11 @@ export class CipherBaconianEncoder extends CipherEncoder {
         let aSet: string[] = [];
         let bSet: string[] = [];
         msg = ''
+        let randomizeLink: JQuery<HTMLElement> = undefined;
         if (this.state.operation === 'words') {
             if (!this.ValidateAllWords()) {
-                msg = "Not all of the words have been selected for the mapping"
+                msg = "Not all of the words have been selected for the mapping."
+                randomizeLink = $('<a/>', { class: 'randwords' }).text(' Randomize all words');
             }
         } else {
             aSet = this.buildsetbitmap(this.state.texta, false);
@@ -1352,7 +1355,7 @@ export class CipherBaconianEncoder extends CipherEncoder {
                 msg = "Please change the A and B values to something meaningful."
             }
         }
-        this.setErrorMsg(msg, 'ab');
+        this.setErrorMsg(msg, 'ab', randomizeLink);
 
         // checks that A and B are same length, and each has a length of >=2
         msg = '';
@@ -2204,6 +2207,16 @@ export class CipherBaconianEncoder extends CipherEncoder {
                 $('#sel' + slot).empty();
             }
         }
+    }
+    /**
+     * Pick a random word for every character, keeping any punctuation already chosen
+     */
+    public randomizeWords(): void {
+        this.state.words = this.baconianWords.map((baconian, slot) => {
+            const [slotword, punctuation] = this.getSlotWord(slot);
+            const [word] = pickRandom(this.wordlookup[baconian] ?? [slotword]);
+            return word + punctuation;
+        });
     }
     private getSlotWord(slotpos: number): string[] {
         let slotword = this.state.words[slotpos];
@@ -3601,6 +3614,13 @@ export class CipherBaconianEncoder extends CipherEncoder {
                         this.updateOutput();
                     }
                 }
+            });
+        $('.randwords')
+            .off('click')
+            .on('click', () => {
+                this.markUndo(null);
+                this.randomizeWords();
+                this.updateOutput();
             });
         $('.psel')
             .off('click')

@@ -173,6 +173,8 @@ export class CipherTestAnswers extends CipherTest {
         const dt = new Date();
         $('.testyear').text(dt.getFullYear());
         $(".tsta,.tstb,.tstc").hide();
+        const errors: string[] = [];
+        const checkQuestion = this.createQuestionChecker(errors);
         if (test.timed === -1) {
             $(".timed").hide();
         }
@@ -200,6 +202,7 @@ export class CipherTestAnswers extends CipherTest {
             }
         } else {
             const cipherhandler = this.GetPrintFactory(test.timed);
+            checkQuestion(cipherhandler.state, 0);
             let qerror = '';
             try {
                 result.append(
@@ -223,11 +226,7 @@ export class CipherTestAnswers extends CipherTest {
                 qerror = cipherhandler.CheckAppropriate(test.testtype, false);
             }
             if (qerror !== '') {
-                $('.testerrors').append(
-                    $('<div/>', {
-                        class: 'callout alert',
-                    }).text('Timed Question: ' + qerror)
-                );
+                errors.push('Timed Question: ' + qerror);
             }
         }
         for (let qnum = 0; qnum < test.count; qnum++) {
@@ -236,6 +235,7 @@ export class CipherTestAnswers extends CipherTest {
                 breakclass = 'pagebreak';
             }
             const cipherhandler = this.GetPrintFactory(test.questions[qnum]);
+            checkQuestion(cipherhandler.state, qnum + 1);
             try {
                 result.append(
                     this.printTestAnswer(
@@ -256,13 +256,10 @@ export class CipherTestAnswers extends CipherTest {
             }
             const qerror = cipherhandler.CheckAppropriate(test.testtype, false);
             if (qerror !== '') {
-                $('.testerrors').append(
-                    $('<div/>', {
-                        class: 'callout alert',
-                    }).text('Question' + String(qnum + 1) + ': ' + qerror)
-                );
+                errors.push('Question ' + String(qnum + 1) + ': ' + qerror);
             }
         }
+        this.displayTestErrors(errors);
         // Since the handlers turn on the file menus sometimes, we need to turn them back off
         this.setMenuMode(menuMode.test);
         //

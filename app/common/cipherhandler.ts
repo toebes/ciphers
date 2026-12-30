@@ -2293,7 +2293,12 @@ export class CipherHandler {
      *
      */
     public getOtherTestQuestions(): number[] {
-        let result: number[] = []
+        return Array.from(this.getOtherTestQuestionPositions().keys());
+    }
+
+    /** Map each saved entry to its first position on a shared test (zero is timed). */
+    protected getOtherTestQuestionPositions(): Map<number, number> {
+        const result = new Map<number, number>();
         if (this.savefileentry !== -1) {
             // Find out what tests this is a part of
             const testCount = this.getTestCount();
@@ -2304,10 +2309,12 @@ export class CipherHandler {
                 if (test.timed === this.savefileentry ||
                     test.questions.indexOf(this.savefileentry) !== -1) {
                     // The question is on this test, so we want to collect all the other questions
-                    for (let qnum of [test.timed, ...test.questions]) {
+                    const entries = [test.timed, ...test.questions];
+                    for (let position = 0; position < entries.length; position++) {
+                        const qnum = entries[position];
                         // Obviously we want to skip dups and our own question
-                        if (qnum !== this.savefileentry && qnum !== -1 && result.indexOf(qnum) === -1) {
-                            result.push(qnum);
+                        if (qnum !== this.savefileentry && qnum !== -1 && !result.has(qnum)) {
+                            result.set(qnum, position);
                         }
                     }
                 }

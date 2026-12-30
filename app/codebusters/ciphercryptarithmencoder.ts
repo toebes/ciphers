@@ -1,3 +1,4 @@
+import * as questions from '../common/questiontemplates';
 import { BoolMap, cloneObject, makeCallout, makeFilledArray, NumberMap, StringMap, setCharAt } from '../common/ciphercommon';
 import {
     IState,
@@ -536,7 +537,9 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
      */
     public addQuestionOptions(qOptions: string[], langtext: string, hinttext: string, fixedName: string, operationtext: string, operationtext2: string, cipherAorAn: string, warnlevel: string): boolean {
         const solValues = this.getSolValues()
-        operationtext = ` What do the values ${this.genMonoText(solValues)} decode to?`;
+        operationtext = this.fillTemplate(questions.cryptarithmOperation, {
+            solvalues: this.genMonoText(solValues),
+        });
 
         // Collect the question text already used on other questions
         const usedQuestions: string[] = [];
@@ -549,35 +552,16 @@ export class CipherCryptarithmEncoder extends CipherEncoder {
             'solvalues': this.genMonoText(solValues),
         };
 
-        const plainTemplates = [
-            'Solve this ${fixedName}.${operationtext}',
-            'Solve this ${fixedName} for the values ${solvalues}.',
-            'Solve the ${fixedName} below.${operationtext}',
-            'Solve the following ${fixedName} to decode the values ${solvalues}.',
-        ];
-        for (const questionTemplate of plainTemplates) {
-            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+        for (const { name, text: questionTemplate } of questions.plainCryptarithmTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                 const question = this.fillTemplate(questionTemplate, values);
                 qOptions.push(question);
                 this.plainQuestionOptions.push(question);
             }
         }
 
-        const questionTemplates = [
-            'A math worksheet was found with this ${fixedName} on it.${operationtext}',
-            'Someone left this ${fixedName} on the whiteboard.${operationtext}',
-            'Your calculator display glitched and showed this ${fixedName}.${operationtext}',
-            'The math club hid the answer to their latest challenge in this ${fixedName}.${operationtext}',
-            'A substitute teacher left this ${fixedName} on the board for the class to solve.${operationtext}',
-            'Scribbled on the back of a receipt, you find this ${fixedName}.${operationtext}',
-            'While cleaning out a lab drawer, you find a scrap of paper with this ${fixedName} on it.${operationtext}',
-            'The puzzle corner of the school newspaper features this ${fixedName}.${operationtext}',
-            'A robot math tutor locked its answer key behind this ${fixedName}.${operationtext}',
-            'Your lab partner sent you this ${fixedName} as a challenge.${operationtext}',
-            'The combination to the science club safe is hidden in this ${fixedName}.${operationtext}',
-        ];
-        for (const questionTemplate of questionTemplates) {
-            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+        for (const { name, text: questionTemplate } of questions.cryptarithmTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                 qOptions.push(this.fillTemplate(questionTemplate, values));
             }
         }

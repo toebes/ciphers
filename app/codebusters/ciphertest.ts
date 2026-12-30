@@ -2033,6 +2033,28 @@ export class CipherTest extends CipherEncoder {
 
 
 
+        this.displayTestErrors(errors);
+    }
+
+    /** Track first uses separately for each packet or answer key. */
+    protected createQuestionChecker(errors: string[]): (state: Partial<IEncoderState>, position: number) => void {
+        const firstUse = new Map<string, number>();
+        return (state, position) => {
+            const identity = !state.placeholder && this.questionIdentity(state.question);
+            if (!identity) {
+                return;
+            }
+            const previous = firstUse.get(identity.key);
+            if (previous === undefined) {
+                firstUse.set(identity.key, position);
+            } else {
+                const message = this.duplicateQuestionMessage(state.question, identity.name, previous);
+                errors.push(`Question ${position}: ${message}`);
+            }
+        };
+    }
+
+    protected displayTestErrors(errors: string[]): void {
         if (errors.length === 1) {
             $('.testerrors').append(
                 $('<div/>', {

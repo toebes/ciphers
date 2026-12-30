@@ -1,3 +1,4 @@
+import * as questions from '../common/questiontemplates';
 import {
     BoolMap,
     cloneObject,
@@ -1465,19 +1466,24 @@ export class CipherBaconianEncoder extends CipherEncoder {
             }
             hinttext += '.';
         }
-
+        const values = {
+            'this.genAuthor()': this.genAuthor(),
+            'this.state.author': this.state.author,
+            langtext,
+            hinttext,
+        };
 
         if (this.state.operation !== 'words') {
-            qOptions.push(`The following symbols encode a phrase${this.genAuthor()} using a Baconian alphabet${langtext}.${hinttext} What does it say?`);
+            qOptions.push(this.fillTemplate(questions.baconianSymbols.text, values));
             if (this.state.author !== undefined && this.state.author !== '') {
-                qOptions.push(`The following odd symbols were found when a tomb was opened, but you recognized it as the handiwork of a prankster who scratched a quote by ${this.state.author} on the wall using a Baconian alphabet${langtext}.${hinttext} What does it say?`);
+                qOptions.push(this.fillTemplate(questions.baconianAuthor.text, values));
             }
             else {
-                qOptions.push(`The following odd symbols were found when a tomb was opened, but you recognized it as the handiwork of a prankster who scratched it on the wall using a Baconian alphabet${langtext}.${hinttext} What does it say?`);
+                qOptions.push(this.fillTemplate(questions.baconianTomb.text, values));
             }
         }
         else {
-            qOptions.push(`The following strange headlines encode a phrase${this.genAuthor()} using a Baconian alphabet${langtext}.${hinttext} What does it say?`);
+            qOptions.push(this.fillTemplate(questions.baconianHeadlines.text, values));
         }
         super.addQuestionOptions(qOptions, langtext, hinttext, fixedName, operationtext, operationtext2, cipherAorAn, warnlevel);
         return true;

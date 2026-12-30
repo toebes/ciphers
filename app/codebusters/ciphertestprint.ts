@@ -99,6 +99,7 @@ export class CipherTestPrint extends CipherTest {
     public genTestQuestions(elem: JQuery<HTMLElement>): void {
         const testcount = this.getTestCount();
         const errors: string[] = [];
+        const checkQuestion = this.createQuestionChecker(errors);
         let usesMorseTable = false;
         let usesPortaTable = false;
         let usesVigenereTable = false;
@@ -230,6 +231,7 @@ export class CipherTestPrint extends CipherTest {
             }
         } else {
             const cipherhandler = this.GetPrintFactory(test.timed);
+            checkQuestion(cipherhandler.state, 0);
             let qerror = '';
             try {
                 const timedquestion = this.printTestQuestion(
@@ -263,6 +265,7 @@ export class CipherTestPrint extends CipherTest {
         }
         for (let qnum = 0; qnum < test.count; qnum++) {
             const cipherhandler = this.GetPrintFactory(test.questions[qnum]);
+            checkQuestion(cipherhandler.state, qnum + 1);
             let thisquestion: JQuery<HTMLElement> = null;
             try {
                 thisquestion = this.printTestQuestion(test.testtype, qnum + 1, cipherhandler, '');

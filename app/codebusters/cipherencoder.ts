@@ -1,3 +1,4 @@
+import * as questions from '../common/questiontemplates';
 import { CKInlineEditor } from '../common/ckeditor.js';
 import { BoolMap, calloutTypes, cloneObject, makeCallout } from '../common/ciphercommon';
 import {
@@ -240,31 +241,74 @@ export class CipherEncoder extends CipherHandler {
         this.setErrorMsg(msg, 'vq');
         if (this.state.placeholder) {
             msg = "The Question Text needs to be updated from the generated placeholder.";
-        } else if (this.isQuestionTextOnOtherTestQuestion()) {
-            msg = `The question starting with "${this.removeHtml(this.state.question).substring(0, 24)}..." has already been used in this test.`;
+        } else {
+            const identity = this.questionIdentity(this.state.question);
+            if (identity) {
+                for (const [entry, position] of this.getOtherTestQuestionPositions()) {
+                    const other = this.getFileEntry(entry) as IEncoderState;
+                    if (other && !other.placeholder && this.questionIdentity(other.question)?.key === identity.key) {
+                        msg = this.duplicateQuestionMessage(this.state.question, identity.name, position);
+                        break;
+                    }
+                }
+            }
         }
         this.setErrorMsg(msg, 'pq');
     }
-    /**
-     * Check whether another question on any test containing this question
-     * has the same question text (ignoring HTML, punctuation, spacing and case).
-     * Only the other questions are compared, so a question never matches itself.
-     * @returns true if the question text is duplicated on one of its tests
-     */
-    public isQuestionTextOnOtherTestQuestion(): boolean {
-        const key = this.makeQuestionKey(this.state.question ?? '', Infinity);
-        if (key === '') {
-            return false;
+
+    // Named templates share an identity. Unnamed templates allow reuse.
+    protected questionIdentity(question: string): { key: string; name?: string } | undefined {
+        const text = this.validationKey(question);
+        const name = this.questionTemplateName(text);
+        if (!text || name === '') {
+            return undefined;
         }
-        for (const qnum of this.getOtherTestQuestions()) {
-            const other = this.getFileEntry(qnum);
-            if (other !== undefined && other !== null && !(other as IEncoderState).placeholder &&
-                this.makeQuestionKey(other.question ?? '', Infinity) === key) {
-                return true;
+        return { key: name ? 'template:' + name : 'text:' + text, name };
+    }
+
+    protected duplicateQuestionMessage(question: string, name: string | undefined, position: number): string {
+        const location = position === 0 ? 'the timed question' : `question ${position}`;
+        return name
+            ? `The "${name}" question template is also used on ${location} in this test.`
+            : `The question starting with "${this.removeHtml(question).substring(0, 24)}..." is also used on ${location} in this test.`;
+    }
+
+    private validationKey(text: string): string {
+        return this.makeQuestionKey((text ?? '').replace(/&nbsp;/gi, ' '), Infinity);
+    }
+
+    private templatePatterns: { name: string; parts: string[] }[];
+
+    private questionTemplateName(key: string): string | undefined {
+        if (!key) {
+            return undefined;
+        }
+        // Match the fixed wording in order, allowing any text in each placeholder.
+        this.templatePatterns ??= questions.validationTemplates.map(({ name, text }) => ({
+            name: name?.trim() ?? '',
+            parts: text.split(/\$\{[^}]+\}/g).map(part => this.validationKey(part)),
+        }));
+        for (const { name, parts } of this.templatePatterns) {
+            const last = parts.length - 1;
+            if (!key.startsWith(parts[0]) || !key.endsWith(parts[last])) {
+                continue;
+            }
+            let offset = parts[0].length;
+            for (let i = 1; i < last; i++) {
+                const index = key.indexOf(parts[i], offset);
+                if (index === -1) {
+                    offset = -1;
+                    break;
+                }
+                offset = index + parts[i].length;
+            }
+            if (offset !== -1 && offset <= key.length - parts[last].length) {
+                return name;
             }
         }
-        return false;
+        return undefined;
     }
+
     /**
      * 
      * @param specialbonus 
@@ -2174,7 +2218,10 @@ export class CipherEncoder extends CipherHandler {
      * @param usedQuestions Array of questions already in use.
      * @param questionTemplate The template that will potentially be used if not already used.
      */
-    public isQuestionUsed(usedQuestions: Array<string>, questionTemplate: string): boolean {
+    public isQuestionUsed(usedQuestions: string[], questionTemplate: string, name: string | undefined): boolean {
+        if (!name?.trim()) {
+            return false;
+        }
         const { regex, placeholders } = this.buildRegexWithGroups(questionTemplate);
 
         for (const usedQuestion of usedQuestions) {
@@ -2187,11 +2234,6 @@ export class CipherEncoder extends CipherHandler {
     }
 
     /**
-     * IMPORTANT NOTE:  Be sure you are happy with the punctuation and apostrophes of any
-     * new question templates are added to the arrays below.  Once set, they should not
-     * be changed, otherwise a used question may not be found to be used.
-     *
-     *
      * @param qOptions List of possible question options to display
      * @param langtext Text indicating what language the cipher is in
      * @param hinttext Hint text to display with question
@@ -2222,40 +2264,10 @@ export class CipherEncoder extends CipherHandler {
             'operationtext2': operationtext2,
             'cipherAorAn': cipherAorAn
         };
-        let questionTemplate: string = '';
-        let questionTemplates: string[] = [];
 
         // Special handling if the 'author' is a proverb -- grammar gets sketchy otherwise.
         let regex = /proverb/i;
         if (regex.test(this.state.author)) {
-            questionTemplates = [
-                'Hidden inside the fortune cookie was ${this.state.author} encoded using ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The morning announcement ended with ${this.state.author} encrypted in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Your phone lock-screen briefly flashed ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'A sticky note on the mirror contained ${this.state.author} written in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The cafeteria receipt printed ${this.state.author} using the ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Every dawn the digital sign displays ${this.state.author} encoded with ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Someone used a laser to etch ${this.state.author} into the window in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The vending machine gave you a slip with ${this.state.author} hidden in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Your calculator briefly showed ${this.state.author} encrypted as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'A paper airplane carried ${this.state.author} encoded using the ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The hallway banner changes daily to ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'At midnight the printer spits out ${this.state.author} encrypted with ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The bottom of the trophy has ${this.state.author} engraved in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Your smartwatch notification contained ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The gym scoreboard flashed ${this.state.author} using ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'A mysterious QR code revealed ${this.state.author} encoded in the ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The ceiling tile pattern spells ${this.state.author} when read in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Your locker door has ${this.state.author} scratched in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The morning text alert delivered ${this.state.author} encrypted with ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'A single domino on the table showed ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The bottom of the cafeteria tray reveals ${this.state.author} encoded using the ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The periodic table poster hides ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Your school ID background contains ${this.state.author} encrypted as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The bus route sign briefly displayed ${this.state.author} in ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Each day the digital clock flashes ${this.state.author} for exactly ten seconds using ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}'
-            ];
-
             let proverb = '';
             if (/^[aeiou]/i.test(this.state.author.trim())) {
                 proverb = ` an ${this.state.author}`;
@@ -2263,8 +2275,8 @@ export class CipherEncoder extends CipherHandler {
                 proverb = ` a ${this.state.author}`;
             }
             values['this.state.author'] = proverb;
-            for (questionTemplate of questionTemplates) {
-                if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+            for (const { name, text: questionTemplate } of questions.proverbTemplates) {
+                if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                     qOptions.push(this.fillTemplate(questionTemplate, values));
                 }
             }
@@ -2272,156 +2284,40 @@ export class CipherEncoder extends CipherHandler {
             return false;
         }
 
-        const plainTemplates = [
-            'A quote${this.genAuthor()}${langtext} has been encoded using the ${fixedName} cipher${operationtext2} for you to decode.${hinttext}${operationtext}',
-            'Solve this quote${this.genAuthor()}${langtext} that has been encoded using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            'Decrypt the following ciphertext${langtext} that has been encoded using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            'A phrase${this.genAuthor()}${langtext} has been encoded using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            'A famous phrase${this.genAuthor()} has been encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'A message${langtext}${this.genAuthor()} encrypted${operationtext2} with the ${fixedName} cipher has been received.${hinttext}${operationtext}',
-            'The following quote${this.genAuthor()}${langtext} needs to be decoded with the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-        ];
-        for (questionTemplate of plainTemplates) {
-            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+        for (const { name, text: questionTemplate } of questions.plainTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                 const question = this.fillTemplate(questionTemplate, values);
                 qOptions.push(question);
                 this.plainQuestionOptions.push(question);
             }
         }
 
-        questionTemplates = [
-            'Someone passed you a piece of paper with this ${fixedName} encoded quote${this.genAuthor()}${langtext}${operationtext2}. ${hinttext}${operationtext}',
-            'While scrolling through an old floppy disk labeled "TOP SECRET", you discovered this quote${this.genAuthor()}${langtext} hidden as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "Your robot vacuum just projected this message onto the ceiling. It's a quote${this.genAuthor()}${langtext} encoded using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'A mysterious QR code on the back of a cereal box leads to this encrypted quote${this.genAuthor()}${langtext} using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            'Etched into the surface of a melted vinyl record, you found this ${fixedName}-encrypted quote${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Your smart fridge started flashing this cryptic message at 3 a.m. It's${this.genAuthor()}${langtext} encoded using the ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'Hidden in the source code of a retro video game, this ${fixedName} ciphertext puzzle${langtext} reveals a quote${this.genAuthor()}${operationtext2}.${hinttext}${operationtext}',
-            "Your drone photographed some weird markings in a parking lot. Turns out it's a quote${this.genAuthor()}${langtext} in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'Scratched onto the lens of an abandoned telescope, decode this ${fixedName} ciphertext quote${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'A time-capsule USB drive from 1983 just auto-opened with this ${fixedName}-encrypted message${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Your chemistry lab's fume hood started beeping in Morse… but the real puzzle is this ${fixedName} ciphertext quote${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            'Your 3D printer paused mid-print to extrude this mysterious ${fixedName} ciphertext string${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'Your graphing calculator won’t stop displaying this ${fixedName} puzzle${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'Found on a microchip inside a disassembled robotics kit: ${cipherAorAn} ${fixedName} cipher${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Your school's intercom crackled to life with static… then spelled out this ${fixedName} ciphertext message${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            'A vending machine just dispensed a candy wrapper with this ${fixedName} code${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Your lab partner's retainer case clicked open to reveal this ${fixedName}-encrypted quote${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            'Found taped under a desk in study hall: ${cipherAorAn} ${fixedName} ciphertext puzzle${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'A mysterious balloon release at the science fair carried this ${fixedName} banner${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Your Bunsen burner's flame suddenly spelled this ${fixedName} ciphertext message${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            "A glitch in the school's grading portal displayed this ${fixedName} string${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            'Scrawled in dry-erase marker on the whiteboard after hours: this ${fixedName} encoded quote${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'Your microscope slide prep strangely revealed this ${fixedName} ciphertext message${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            "Found inside a dissected frog's stomach (plastic, don’t worry): this ${fixedName} ciphertext note${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            "A message in a bottle washed up in the school's decorative fountain—decode this ${fixedName} ciphertext${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}",
-            'Your lava lamp started bubbling in ${fixedName} ciphertext code${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}',
-            'A message flashes briefly on a malfunctioning computer screen. It turns out to be a quote${this.genAuthor()}${langtext} written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "Archaeologists unearth a stone tablet inscribed with a message. It's a quote${this.genAuthor()}${langtext} encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'You intercept a mysterious radio signal. Decoding it reveals a quote${this.genAuthor()}${langtext} encrypted as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "A message was left on the whiteboard after science club. It's a quote${this.genAuthor()}${langtext} encoded using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'While repairing an old telescope, you find a note hidden in the tube. The message is a quote${this.genAuthor()}${langtext} written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "Someone left this coded message in the school lab. You are told it's a quote${this.genAuthor()}${langtext} encoded with ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "A fragment of text is discovered in a time capsule from 1965. It's a quote${this.genAuthor()}${langtext} encrypted as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'The message below was intercepted from an experimental satellite transmission. It contains a quote${this.genAuthor()}${langtext}, encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "You open a forgotten email draft saved in the school's computer system. It holds a quote${this.genAuthor()}${langtext} encoded in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'A weathered note is found inside an old science textbook. The writing appears to be a quote${this.genAuthor()}${langtext} encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "A riddle is discovered taped under a chemistry lab bench. It's a quote${this.genAuthor()}${langtext}, encrypted as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "You get an anonymous text message containing a coded passage. It's said to be a quote${this.genAuthor()}${langtext}, encrypted with ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "An explorer's journal mentions a “hidden truth” encoded below. It turns out to be a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "While analyzing the background noise from a physics experiment, you detect this pattern. It's a quote${this.genAuthor()}${langtext}, encoded using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "You stumble across this encoded text on an old floppy disk labeled “Project Discovery.” It's a quote${this.genAuthor()}${langtext} encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'A note falls out of a borrowed library book. The message is a quote${this.genAuthor()}${langtext}, written as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "Someone left a paper with the message below on the copy machine in the office. It's a quote${this.genAuthor()}${langtext}, encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "Astronomers notice this repeating sequence in deep-space data. It's actually a quote${this.genAuthor()}${langtext}, encoded with ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "You find this encoded line written in invisible ink on a lab safety poster. It's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'A coded message is discovered inside a fortune cookie. It turns out to be a quote${this.genAuthor()}${langtext}, encoded using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "While debugging a program, you find this hidden in the comments. It's a quote${this.genAuthor()}${langtext}, encrypted with ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "Your science fair project logs contain a mysterious string of letters. It's a quote${this.genAuthor()}${langtext}, encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "Someone has left a coded message on the classroom 3D printer's display. You’re told it's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "You uncover this encoded note tucked behind a microscope slide. It's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "This coded passage was discovered in the margin of a physics exam from years ago. It's a quote${this.genAuthor()}${langtext}, encrypted as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'During a field trip, you notice these strange markings on a metal plaque. They represent a quote${this.genAuthor()}${langtext}, encoded using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "You find an encoded message in the test tube rack, written on masking tape. It's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "This coded note is discovered inside a sealed envelope labeled “Confidential.” It's a quote${this.genAuthor()}${langtext}, encoded using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'You receive this puzzling text during a live science broadcast. It contains a quote${this.genAuthor()}${langtext}, encrypted as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "Someone left this encrypted quote scribbled on the chalkboard before class began. It's a quote${this.genAuthor()}${langtext}, written as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'This string of symbols appears on the display of a malfunctioning calculator. It hides a quote${this.genAuthor()}${langtext}, encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            'A mysterious postcard arrives from an unknown sender. It contains a coded quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "An old robot prototype suddenly prints this encoded text. It's a quote${this.genAuthor()}${langtext}, encrypted using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'You find a coded sequence scratched into the surface of a lab stool. It turns out to be a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "The janitor found this strange paper strip under a Bunsen burner. It's a quote${this.genAuthor()}${langtext}, encoded with ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "Your lab partner discovered this pattern on the back of a graphing calculator. It's a quote${this.genAuthor()}${langtext}, encoded as ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "You receive this cryptic message from the future through an online time capsule. It's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'The encoded message below was inserted into the DNA sequence of a synthetic organism. It translates to a quote${this.genAuthor()}${langtext}, encrypted using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "A strange code appears in the footer of a document you print from the lab computer. It's a quote${this.genAuthor()}${langtext}, encoded in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            "Someone taped a piece of paper with this sequence onto the back of a trophy from last year's Science Olympiad. It's a quote${this.genAuthor()}${langtext}, written using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-            'A coded message appears after you shine a UV light on a classroom poster. It turns out to be a quote${this.genAuthor()}${langtext}, encrypted using ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}',
-            "This code is found written in chalk on the sidewalk outside the science building. It's a quote${this.genAuthor()}${langtext}, written in ${cipherAorAn} ${fixedName} cipher${operationtext2}.${hinttext}${operationtext}",
-        ]
-
-        for (questionTemplate of questionTemplates) {
-            if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+        for (const { name, text: questionTemplate } of questions.generalTemplates) {
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                 qOptions.push(this.fillTemplate(questionTemplate, values));
             }
         }
 
         if (hinttext !== '') {
-            if (this.state.operation === 'keyword') {
-                questionTemplate = 'Solve this ${fixedName} cipher${this.genAuthor()}${langtext}${operationtext2}.${hinttext}${operationtext}';
-                if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
-                    qOptions.push(this.fillTemplate(questionTemplate, values));
-                }
+            const { name, text: questionTemplate } = this.state.operation === 'keyword'
+                ? questions.keywordHint
+                : questions.standardHint;
+            if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
+                qOptions.push(this.fillTemplate(questionTemplate, values));
             }
-            else {
-                questionTemplate = 'Solve this ${fixedName} cipher ${this.genAuthor()}${langtext}${operationtext2}.${hinttext}';
-                if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
-                    qOptions.push(this.fillTemplate(questionTemplate, values));
-                }
-            }
-
         }
         if (this.state.author !== undefined && this.state.author !== '' && !/unknown/i.test(this.state.author.trim())) {
-            questionTemplates = [
-                'The world-renowned ${this.state.author} has been heard to say the following phrase that has been encoded using the ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'The world-famous ${this.state.author} was often heard to say the following phrase that has been encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Internationally known ${this.state.author} offers us some advice that has been encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Known around the world, ${this.state.author} offers an observation that has been encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                "After a thorough search of a room, the following were found on scraps of paper. You are told it's a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
-                "The wall of a cave has some interesting marks etched on it. You are told that it's a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
-                "A hollow log has something carved into the bark. You are told that it's a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
-                "You intercepted this transmission from a rogue weather balloon. Decode the ${fixedName} ciphertext version${langtext} of ${this.state.author}'s famous words${operationtext2}.${hinttext}${operationtext}",
-                "A laser-etched message on the inside of a geode's crystal reads: solve this ${fixedName} version${langtext} of ${this.state.author}'s wisdom${operationtext2}.${hinttext}${operationtext}",
-                "Found inside a hollowed-out periodic table book: ${cipherAorAn} ${fixedName} cipher${langtext} hides ${this.state.author}'s insight${operationtext2}.${hinttext}${operationtext}",
-                "A glitchy hologram in the school planetarium displays this ${fixedName} version${langtext} of ${this.state.author}'s words${operationtext2}.${hinttext}${operationtext}",
-                'Written in glow-in-the-dark ink on the ceiling of the bio lab, uncover this ${fixedName} ciphertext quote by ${this.state.author}${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'Frozen inside an ice core sample from Antarctica: ${cipherAorAn} ${fixedName} ciphertext message${langtext} by ${this.state.author}${operationtext2}.${hinttext}${operationtext}',
-                "A mysterious app update added this ${fixedName} lock screen${langtext}—it's actually ${this.state.author}'s quote${operationtext2}.${hinttext}${operationtext}",
-                'Projected by a broken laser pointer during physics class, solve this ${fixedName} ciphertext quote${langtext} from ${this.state.author}${operationtext2}.${hinttext}${operationtext}',
-                "The school's ancient overhead projector flickered and burned this ${fixedName} ciphertext message${langtext} onto the screen—decode the words from ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
-                "Your solar-powered calculator started flashing this ${fixedName} ciphertext sequence${langtext}—it's ${this.state.author}'s words${operationtext2}.${hinttext}${operationtext}",
-                "Etched into the bottom of the cafeteria's mystery-cookie tray: ${cipherAorAn} ${fixedName} ciphertext quote by ${this.state.author}${langtext}${operationtext2}.${hinttext}${operationtext}",
-                'Hidden in the margin of a library book on black holes: decode this ${fixedName} ciphertext version${langtext} of ${this.state.author}${operationtext2}.${hinttext}${operationtext}',
-                "The gym's scoreboard glitched during dodgeball to show this ${fixedName} cipher${langtext} by ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
-                "Your school-issued Chromebook's login screen hijacked itself with this ${fixedName} ciphertext quote${langtext} from ${this.state.author}${operationtext2}.${hinttext}${operationtext}",
-                `The marching band's sheet music rearranged itself into a weird, ${fixedName} cipher-looking pattern$\{langtext}—it's a quote by $\{this.state.author} encoded$\{operationtext2}.$\{hinttext}$\{operationtext}`,
-                'You discover a scrap of paper tucked inside an old lab notebook. It contains a quote by ${this.state.author} encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                "You find this encoded quote written inside the cover of a chemistry reference book. It's attributed to ${this.state.author}, encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}",
-            ]
-            for (questionTemplate of questionTemplates) {
-                if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+            for (const { name, text, matchFixedName } of questions.authorTemplates) {
+                // Some templates historically included the cipher name in duplicate matching.
+                const questionTemplate = matchFixedName ? text.replace('${fixedName}', () => fixedName) : text;
+                if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                     qOptions.push(this.fillTemplate(questionTemplate, values));
                 }
             }
         }
         else {
-            questionTemplates = [
-                'Upon searching a room, the following were found on scraps of paper. You realize it\'s encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'You came across the following written on a wall in a cave. You notice that it\'s encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-                'You found the following carved into the bark of a hollow log. You recognize that it\'s encoded as ${cipherAorAn} ${fixedName} cipher${langtext}${operationtext2}.${hinttext}${operationtext}',
-            ];
-            for (questionTemplate of questionTemplates) {
-                if (!this.isQuestionUsed(usedQuestions, questionTemplate)) {
+            for (const { name, text: questionTemplate } of questions.anonymousTemplates) {
+                if (!this.isQuestionUsed(usedQuestions, questionTemplate, name)) {
                     qOptions.push(this.fillTemplate(questionTemplate, values));
                 }
             }

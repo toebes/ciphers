@@ -892,14 +892,16 @@ export class CipherEncoder extends CipherHandler {
             statusText = `Chi-Square=${quoteData.chi2.toFixed()}`;
             if (quoteData.chi2 < 20) {
                 statusText += ' [Easy]';
-            } else if (quoteData.chi2 < 30) {
+            } else if (quoteData.chi2 < 25) {
                 statusText += ' [Medium]';
+            } else if (quoteData.chi2 < 30) {
+                statusText += ' [Hard]';
             } else if (quoteData.chi2 < 40) {
-                statusText += ' [Medium Hard]';
+                statusText += ' [(Very) Hard]';
             } else if (quoteData.chi2 < 50) {
-                statusText += ' [Difficult]';
+                statusText += ' [Hard (Very Difficult)]';
             } else {
-                statusText += ' [Extremely Difficult]';
+                statusText += ' [(Extremely) Hard]';
             }
             // As well as an assessment of the length
             statusText += ' Length=' + quoteData.len;

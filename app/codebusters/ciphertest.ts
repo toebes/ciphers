@@ -205,7 +205,7 @@ export class CipherTest extends CipherEncoder {
     public mapCipherSubType = new Map<ICipherType, string>([
         [ICipherType.Aristocrat, 'Aristocrat'],
         [ICipherType.Baconian, 'Baconian'],
-        [ICipherType.Checkerboard, 'Table'],
+        [ICipherType.Checkerboard, 'Transposition'],
         [ICipherType.Porta, 'Table'],
         [ICipherType.Hill, 'Math'],
         [ICipherType.NihilistSubstitution, 'Math'],
@@ -404,19 +404,23 @@ export class CipherTest extends CipherEncoder {
     public setTestEditState(testdisp: ITestDisp): void {
         JTRadioButtonSet('testdisp', testdisp);
     }
-    /**
-     * Map all cipher types to the common subtypes for purposes of spreading out scores
-     * to prevent ties
-     * @param cipherType Cipher type to map
-     * @returns cipherSubType (or "Other")
-     */
-    public getCipherSubType(cipherType: ICipherType): string {
-        let cipherSubType = 'Other';
-        if (this.mapCipherSubType.has(cipherType)) {
-            cipherSubType = this.mapCipherSubType.get(cipherType);
+    /** Classify questions for score summaries and question lists. */
+    public getCipherSubType(cipherType: ICipherType, lang?: string): string {
+        if (lang === 'es') {
+            return 'Xenocrypt';
         }
-        return cipherSubType;
+        return this.mapCipherSubType.get(cipherType) ?? 'Other';
     }
+
+    /** Keep related substitution questions apart when randomizing a test. */
+    public getShuffleCipherSubType(cipherType: ICipherType, lang?: string): string {
+        const subType = this.getCipherSubType(cipherType, lang);
+        if (subType === 'Patristocrat' || subType === 'Xenocrypt') {
+            return 'Aristocrat';
+        }
+        return subType;
+    }
+
     /**
      * Maps a string to the corresponding test type ID
      * @param ID string representation of the id
@@ -1848,7 +1852,7 @@ export class CipherTest extends CipherEncoder {
             let sortEntry: SortableEntry = {
                 weight: Math.random(),
                 entry: entry,
-                cipherType: this.getCipherSubType(fileEntry.cipherType)
+                cipherType: this.getShuffleCipherSubType(fileEntry.cipherType, fileEntry.curlang)
             }
             testData.push(sortEntry);
         }

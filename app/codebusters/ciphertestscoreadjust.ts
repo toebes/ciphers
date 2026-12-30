@@ -1,7 +1,7 @@
 import 'foundation-sites';
 import { cloneObject } from '../common/ciphercommon';
 import { IState, ITest, ITestType, menuMode, toolMode } from '../common/cipherhandler';
-import { ICipherType } from '../common/ciphertypes';
+import { getCipherTitle, ICipherType } from '../common/ciphertypes';
 import { JTButtonItem } from '../common/jtbuttongroup';
 import { JTFLabeledInput } from '../common/jtflabeledinput';
 import { JTTable } from '../common/jttable';
@@ -10,18 +10,9 @@ import { CipherPrintFactory } from './cipherfactory';
 
 /**
  * TestScoreAdjust.html?test=<n>
- *    This edits a specific test.  It requires a test number.  If none
- *    is given, it defaults to the first test.  If there is no test,
- *    it says so and gives a link back to the TestManage.html page
- *    The top shows the list of questions included on the current test in the
- *    test order with the timed question first as a table 6 columns
- *       Question# action          Type   Points    Question    Cipher Text
- *        #        <edit><remove>  <type> <points>  <question>  <ciphertext>
- *  Below that is another list of questions to be added to the test
- *       action         Type     Points    Question    Cipher Text
- *       <edit><add>    <type>   <points>  <question>  <ciphertext>
- *  The command buttons availableare
- *    <Generate Test><Generate Answers><Export><IMPORT>
+ *    This allows adjusting the scores on a test in order to ensure that they are
+ *    more distributed and less likely to lead to a tie by
+ *    allowing manual adjustment of individual question scores within a test.
  */
 export class CipherTestScoreAdjust extends CipherTest {
     public activeToolMode: toolMode = toolMode.codebusters;
@@ -228,10 +219,7 @@ export class CipherTestScoreAdjust extends CipherTest {
                     };
                 }
 
-                let cipherSubType = this.getCipherSubType(state.cipherType);
-                if (state.curlang === 'es') {
-                    cipherSubType = 'Xenocrypt'
-                }
+                const cipherSubType = this.getCipherSubType(state.cipherType, state.curlang);
                 const ones = state.points % 10
                 const tens = Math.trunc((state.points % 100) / 10)
                 this.recordVal(onesMap, cipherSubType, ones, entry);
@@ -411,11 +399,15 @@ export class CipherTestScoreAdjust extends CipherTest {
                 }
             }
 
-            const cipherSubType = this.getCipherSubType(state.cipherType)
-            if (cipherSubType.toLowerCase() === state.cipherType.toLowerCase()) {
+            const cipherSubType = this.getCipherSubType(state.cipherType, state.curlang);
+            const cipherTitle = getCipherTitle(state.cipherType);
+            if (cipherSubType.toLowerCase() === state.cipherType.toLowerCase() ||
+                cipherSubType === cipherTitle ||
+                (cipherSubType === 'Xenocrypt' && state.cipherType === ICipherType.Aristocrat)) {
                 row.add(cipherSubType);
             } else {
-                row.add($('<div/>').text(cipherSubType).append($('<div/>').text(`[${state.cipherType}]`)));
+                row.add($('<div/>').text(cipherSubType)
+                    .append($('<div/>').text(`[${cipherTitle}]`)));
             }
             if (state.specialbonus) {
                 row.add({ celltype: 'td', content: "&#9733;" })

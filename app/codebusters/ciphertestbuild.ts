@@ -649,7 +649,7 @@ export class CipherTestBuild extends CipherTest {
             let lastType = 'Aristocrat';
             testData.forEach((entry) => {
                 // What general type of cipher is this?
-                let thisType = this.getCipherSubType(entry.entry.cipherType);
+                const thisType = this.getShuffleCipherSubType(entry.entry.cipherType, entry.entry.lang);
                 // Let's add it to the list of special candidates for the group 3 entries
                 if (entry.entry.group === 3 && this.isGoodSpecialCipherType(entry.entry.cipherType)) {
                     if (specialCandidates[entry.entry.cipherType] === undefined) {
@@ -667,14 +667,14 @@ export class CipherTestBuild extends CipherTest {
                 }
                 // See if there is anything on the save stack that we can pull in
                 while (saveData.length > 0) {
-                    const foundIndex = saveData.findIndex((entry) => this.getCipherSubType(entry.cipherType) !== lastType)
+                    const foundIndex = saveData.findIndex((entry) => this.getShuffleCipherSubType(entry.cipherType, entry.lang) !== lastType)
                     if (foundIndex === -1) {
                         break;
                     }
                     const entries = saveData.splice(foundIndex, 1)
                     entries.forEach((entry) => {
                         finalData.push(entry);
-                        lastType = this.getCipherSubType(entry.cipherType)
+                        lastType = this.getShuffleCipherSubType(entry.cipherType, entry.lang)
                     });
 
                 }
@@ -832,11 +832,15 @@ export class CipherTestBuild extends CipherTest {
         'TapCode',
         'Other'
     ];
-    public getCipherSubTypeExtended(cipherType: ICipherType): string {
-        if (this.mapExtendedCipherSubType.has(cipherType)) {
-            return this.mapExtendedCipherSubType.get(cipherType);
-        }
-        return this.getCipherSubType(cipherType);
+    /**
+     * Get the extended subtype of a cipher for organizational purposes
+     * @param cipherType The type of cipher to classify
+     * @param lang Optional language code to consider for classification
+     * @returns The extended subtype of the cipher for organizational purposes
+     */
+    public getCipherSubTypeExtended(cipherType: ICipherType, lang?: string): string {
+        const subType = this.getCipherSubType(cipherType, lang);
+        return subType === 'Xenocrypt' ? subType : this.mapExtendedCipherSubType.get(cipherType) ?? subType;
     }
 
     /**
@@ -859,10 +863,7 @@ export class CipherTestBuild extends CipherTest {
                 continue;
             }
             const entry = this.getChoiceEntry(qTitle)
-            let subType = this.getCipherSubTypeExtended(entry.cipherType);
-            if (entry.lang === 'es') {
-                subType = 'Xenocrypt';
-            }
+            const subType = this.getCipherSubTypeExtended(entry.cipherType, entry.lang);
             const operation = this.bucketOperationType(entry.operation);
             this.recordSubType(subType, operation);
         }
@@ -1277,20 +1278,6 @@ export class CipherTestBuild extends CipherTest {
     }
     private quoteGuidance(guidance: string): string {
         return `«${guidance}»`;
-    }
-
-    /**
-     * Map the ciphertype to a general group
-     * @param cipherType Cipher type to map
-     * @returns String representing
-     */
-    public getCipherSubType(cipherType: ICipherType): string {
-        let thisType = super.getCipherSubType(cipherType);
-        // For our purposes, Patristocrats and Aristocrats should not be next to each other
-        if (thisType === 'Patristocrat') {
-            thisType = 'Aristocrat';
-        }
-        return thisType;
     }
 
     /**

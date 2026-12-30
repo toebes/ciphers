@@ -688,20 +688,6 @@ export class CipherTestGenerator extends CipherTest {
         this.setTestEntry(this.state.test, test);
         this.updateOutput();
     }
-    /**
-     * Map the ciphertype to a general group
-     * @param cipherType Cipher type to map
-     * @returns String representing
-     */
-    public getCipherSubType(cipherType: ICipherType): string {
-        let thisType = super.getCipherSubType(cipherType);
-        // For our purposes, Patristocrats and Aristocrats should not be next to each other
-        if (thisType === 'Patristocrat') {
-            thisType = 'Aristocrat';
-        }
-        return thisType;
-    }
-
     public gotoRandomizeTest(): void {
         const test = this.getTestEntry(this.state.test);
         test.questions = this.shuffleEntries(test.questions);

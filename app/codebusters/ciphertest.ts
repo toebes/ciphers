@@ -22,7 +22,7 @@ import { pushLinkedTest, withCloudSyncSuppressed } from './cloudtestsync';
 import { waitForCloudAuth } from './cloudauth';
 import CipherScoreSheetGenerator from './cipherscoresheetgenerator';
 import { generateTestLatex } from './ciphertestlatexer';
-import * as JSZip from 'jszip';
+import JSZip from 'jszip';
 import { COVER_TEX, REF_TEX } from './latextemplate';
 
 const OVERLEAF_PROJECTS_URL = 'https://www.overleaf.com/project';

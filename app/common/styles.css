@@ -2135,6 +2135,36 @@ div.vsolv {
     text-align: center;
 }
 
+.adjscore .v {
+    padding: 0;
+}
+
+.adjscore .v button {
+    width: 100%;
+    padding: 0.5rem 0.25rem;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.adjscore .v button:hover,
+.adjscore .v button:focus-visible {
+    outline: 2px solid #14679e;
+    outline-offset: -2px;
+}
+
+.adjscore .v button[aria-pressed="true"],
+.queslist tr.score-match > td {
+    background-color: #cceaff;
+    color: #103a55;
+}
+
+.adjscore .v button[aria-pressed="true"],
+.queslist tr.score-match > td:first-child {
+    box-shadow: inset 4px 0 #14679e;
+    font-weight: bold;
+}
+
 .aib.gv,
 .adjscore .gv {
     background-color: yellow !important;

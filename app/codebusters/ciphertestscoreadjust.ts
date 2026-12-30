@@ -156,6 +156,14 @@ export class CipherTestScoreAdjust extends CipherTest {
      * @returns JTTable to render
      */
     public genSummaryTable(title: string, id: string): JTTable {
+        const countButton = (type: string, digit?: number): JQuery<HTMLElement> => {
+            const label = digit === undefined ? 'total' : 'digit ' + digit;
+            return $('<button/>', {
+                type: 'button',
+                'aria-pressed': 'false',
+                title: `Highlight matching questions for ${type}, ${title}, ${label}`,
+            });
+        };
         const table = new JTTable({ class: 'cell small-12 medium-6 large-6 adjscore' });
         table.addHeaderRow().add({ celltype: 'th', settings: { colspan: 12 }, content: title });
         table.addHeaderRow().add('Type').add('#').add('0').add('1').add('2').add('3').add('4').add('5').add('6').add('7').add('8').add('9');
@@ -163,16 +171,16 @@ export class CipherTestScoreAdjust extends CipherTest {
             const row = table.addBodyRow()
             let cipherid = cipherSubType.toLowerCase().substring(0, 3)
             row.add({ celltype: 'th', settings: { class: 't' }, content: cipherSubType })
-            row.add({ celltype: 'th', settings: { class: 'v', id: id + cipherid }, content: '0' })
+            row.add({ celltype: 'th', settings: { class: 'v', id: id + cipherid }, content: countButton(cipherSubType) })
             for (let slot = 0; slot < 10; slot++) {
-                row.add({ celltype: 'td', settings: { class: 'v', id: id + cipherid + String(slot) }, content: '0' })
+                row.add({ celltype: 'td', settings: { class: 'v', id: id + cipherid + String(slot) }, content: countButton(cipherSubType, slot) })
             }
         }
         const footer = table.addFooterRow()
         footer.add({ celltype: 'th', settings: { class: 't' }, content: 'All' })
-        footer.add({ celltype: 'td', settings: { class: 'v', id: id + 'all' }, content: '0' })
+        footer.add({ celltype: 'td', settings: { class: 'v', id: id + 'all' }, content: countButton('All') })
         for (let slot = 0; slot < 10; slot++) {
-            footer.add({ celltype: 'td', settings: { class: 'v', id: id + 'all' + String(slot) }, content: '0' })
+            footer.add({ celltype: 'td', settings: { class: 'v', id: id + 'all' + String(slot) }, content: countButton('All', slot) })
         }
         return table
     }
@@ -246,7 +254,25 @@ export class CipherTestScoreAdjust extends CipherTest {
         }
         this.showSummaryInfo(onesMap, 'All', 'do');
         this.showSummaryInfo(tensMap, 'All', 'dt');
+        this.highlightMatchingQuestions();
     }
+    /**
+     * Highlights all questions that have matching scores based on the currently selected entries.
+     * This visually indicates which questions share the same score, making it easier to identify duplicates.
+     * It relies on the currently selected entries to determine which questions to highlight.
+     * Questions that share the same score will be visually marked, allowing users to quickly
+     * identify potential duplicates or conflicts in scoring.
+     * This method is particularly useful in scenarios where multiple questions may inadvertently
+     * receive the same score, ensuring transparency and accuracy in the scoring process.
+     */
+    public highlightMatchingQuestions(): void {
+        $('.queslist .score-match').removeClass('score-match');
+        const entries: number[] = $('.adjscore button[aria-pressed="true"]').data('entries') ?? [];
+        for (const entry of entries) {
+            $('#sc' + (entry < 0 ? 'T' : entry)).closest('tr').addClass('score-match');
+        }
+    }
+
     public setInputClasses(elemSet: number[], classType: string): void {
         for (let pos of elemSet) {
             let elemTxt = "T"
@@ -276,7 +302,7 @@ export class CipherTestScoreAdjust extends CipherTest {
         for (let slot = 0; slot < 10; slot++) {
             const slotVal = getVals[slot].length;
             const elem = $("#" + id + cipherid + String(slot))
-            elem.text(slotVal);
+            elem.find('button').text(slotVal).data('entries', getVals[slot]);
 
             if (slotVal > upperThreshold) {
                 elem.removeClass('lv')
@@ -290,7 +316,7 @@ export class CipherTestScoreAdjust extends CipherTest {
                 elem.removeClass('gv lv')
             }
         }
-        $("#" + id + cipherid).text(total);
+        $("#" + id + cipherid).find('button').text(total).data('entries', getVals.flat());
     }
     /**
      * 
@@ -508,6 +534,13 @@ export class CipherTestScoreAdjust extends CipherTest {
     }
     public attachHandlers(): void {
         super.attachHandlers();
+        $('.adjscore button').off('click').on('click', (e) => {
+            const button = $(e.currentTarget);
+            const selected = button.attr('aria-pressed') === 'true';
+            $('.adjscore button[aria-pressed="true"]').attr('aria-pressed', 'false');
+            button.attr('aria-pressed', String(!selected));
+            this.highlightMatchingQuestions();
+        });
         $('#showplain')
             .off('click')
             .on('click', (e) => {

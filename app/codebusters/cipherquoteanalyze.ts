@@ -205,7 +205,7 @@ export class CipherQuoteAnalyze extends CipherTest {
                 checkedTitles.add(choice.title);
 
                 if (!this.isWithinRange(stats.len, choice.len, true) ||
-                    !this.isWithinRange(stats.chi2, choice.chi2) ||
+                    (choice.chi2 !== undefined && (stats.chi2 < choice.chi2[0] || stats.chi2 >= choice.chi2[1])) ||
                     !this.isWithinRange(stats.unique, choice.unique)
                 ) {
                     continue;

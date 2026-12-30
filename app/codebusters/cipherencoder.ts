@@ -889,7 +889,7 @@ export class CipherEncoder extends CipherHandler {
         let statusText = '';
         if (!isNaN(quoteData.chi2)) {
             // Let them know the Chi-Square value and an indication of how hard it is
-            statusText = `Chi-Square=${quoteData.chi2.toFixed()}`;
+            statusText = `Chi-Square=${quoteData.chi2.toFixed(2)}`;
             if (quoteData.chi2 < 20) {
                 statusText += ' [Easy]';
             } else if (quoteData.chi2 < 25) {

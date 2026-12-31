@@ -72,6 +72,7 @@ export class CipherAristocratEncoder extends CipherEncoder {
         ITestType.bregional,
         ITestType.bstate,
         ITestType.aregional,
+        ITestType.astate,
     ];
 
     public state: IAristocratState = cloneObject(this.defaultstate) as IState;
@@ -270,7 +271,7 @@ export class CipherAristocratEncoder extends CipherEncoder {
      * @returns String indicating error or blank for success
      */
     public CheckAppropriate(testType: ITestType, anyOperation: boolean): string {
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             if (this.state.cipherType === ICipherType.Patristocrat) {
                 return 'Patristocrats not appropriate for Division A tests';
             }
@@ -331,7 +332,7 @@ export class CipherAristocratEncoder extends CipherEncoder {
         const strings = this.genTestStrings(testType);
         let answerclass = 'TOANSWER'
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 
@@ -405,7 +406,7 @@ export class CipherAristocratEncoder extends CipherEncoder {
         const result = $('<div/>');
         const strings = this.genTestStrings(testType);
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 

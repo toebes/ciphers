@@ -28,9 +28,10 @@ export class CipherTableEncoder extends CipherEncoder {
         ITestType.bregional,
         ITestType.bstate,
         ITestType.aregional,
+        ITestType.astate,
     ];
     /**
-     * Special case: for A Regional tests:
+     * Special case: for Division A tests:
      *   The Caesar Cipher, also called a shift cipher, with a shift of
      *   no more than 3 characters in either direction.
      *    E.g. a can map to x,y,z,b,c,d,
@@ -43,6 +44,7 @@ export class CipherTableEncoder extends CipherEncoder {
         ITestType.bregional,
         ITestType.bstate,
         ITestType.aregional,
+        ITestType.astate,
     ];
     /** Which tests allow these ciphers on them */
     // We default to the caesar since that is the default cipher type
@@ -102,7 +104,7 @@ export class CipherTableEncoder extends CipherEncoder {
         if (!anyOperation && result === '' && testType !== undefined) {
             if (this.state.operation !== 'decode') {
                 result = 'Only decode is allowed for ' + this.getTestTypeName(testType);
-            } else if (testType === ITestType.aregional) {
+            } else if (this.isDivisionA(testType)) {
                 if (
                     this.state.cipherType === ICipherType.Caesar &&
                     this.state.offset > 3 &&
@@ -409,7 +411,7 @@ export class CipherTableEncoder extends CipherEncoder {
         this.genAlphabet();
         let width = 37;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = 30;
             extraclass = ' atest';
         }
@@ -479,7 +481,7 @@ export class CipherTableEncoder extends CipherEncoder {
         this.genAlphabet();
         let width = 37;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = 30;
             extraclass = ' atest';
         }
@@ -563,7 +565,7 @@ export class CipherTableEncoder extends CipherEncoder {
      */
     public genCaesarSolution(testType: ITestType): JQuery<HTMLElement> {
         const result = $('<div/>', { class: 'ansclean' });
-        const isDivisionA = testType === ITestType.aregional || testType === ITestType.astate;
+        const isDivisionA = this.isDivisionA(testType);
         let foundAnswer = false;
         let charset = this.getCharset();
         result.append($('<h3/>').text('How to solve'));

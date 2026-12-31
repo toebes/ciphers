@@ -145,7 +145,7 @@ export class CipherQuoteAnalyze extends CipherTest {
             topRow.add({
                 celltype: 'th',
                 settings: {
-                    rowspan: 2,
+                    colspan: 2,
                     class: 'divareg',
                 },
                 content: 'Division A',
@@ -172,6 +172,8 @@ export class CipherQuoteAnalyze extends CipherTest {
             const secondRow = table.addHeaderRow();
 
             const subheaders = [
+                { className: 'divareg', label: 'Regional' },
+                { className: 'divareg', label: 'State' },
                 { className: 'divbreg', label: 'Regional' },
                 { className: 'divbnat', label: 'State/Nat' },
                 { className: 'divcreg', label: 'Regional' },
@@ -188,6 +190,7 @@ export class CipherQuoteAnalyze extends CipherTest {
 
             const testColumns = [
                 { testType: ITestType.aregional, className: 'divareg', },
+                { testType: ITestType.astate, className: 'divareg', },
                 { testType: ITestType.bregional, className: 'divbreg', },
                 { testType: ITestType.bstate, className: 'divbnat', },
                 { testType: ITestType.cregional, className: 'divcreg', },

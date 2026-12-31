@@ -107,9 +107,9 @@ export class CipherTestScoreAdjust extends CipherTest {
             );
         }
         // If the test has a timed question, then put it.  Note that
-        // The Division A doesn't have a timed question, but if someone
+        // The Division A Regional doesn't have a timed question, but if someone
         // snuck one in, we have to show it.
-        if (test.timed !== -1 || test.testtype !== ITestType.aregional) {
+        if (test.timed !== -1 || this.requiresTimedQuestion(test.testtype)) {
             let qstate = this.addAdjustQuestionRow(
                 table,
                 -1,
@@ -387,8 +387,8 @@ export class CipherTestScoreAdjust extends CipherTest {
         }
         let state: IState = undefined;
         let row = table.addBodyRow();
-        // We have a timed question on everything except the Division A
-        if (order === -1 && qnum === -1 && testtype !== ITestType.aregional) {
+        // We have a timed question on everything except Division A Regional
+        if (order === -1 && qnum === -1 && this.requiresTimedQuestion(testtype)) {
             const callout = $('<div/>', {
                 class: 'callout warning',
             }).text('There is No Timed Question!');
@@ -408,7 +408,7 @@ export class CipherTestScoreAdjust extends CipherTest {
                     cipherString: '',
                 };
             }
-            if (testtype === ITestType.aregional && order === -1) {
+            if (!this.requiresTimedQuestion(testtype) && order === -1) {
                 qerror = 'Timed question not allowed for ' + this.getTestTypeName(testtype);
             } else if (testtype !== undefined) {
                 // If we know the type of test, see if it has any problems with the question

@@ -291,6 +291,11 @@ export class CipherTest extends CipherEncoder {
             type: ITestType.aregional,
             id: 'aregional',
         },
+        {
+            title: 'A (Elementary School) - State',
+            type: ITestType.astate,
+            id: 'astate',
+        },
     ];
     public allowableNewCiphers: INewCipherEntry[] = [
         { cipherType: ICipherType.Affine },
@@ -1401,8 +1406,8 @@ export class CipherTest extends CipherEncoder {
         if (isDraggable) {
             row.rowClass = 'qrow';
         }
-        // We have a timed question on everything except the Division A
-        if (order === -1 && qnum === -1 && testtype !== ITestType.aregional) {
+        // We have a timed question on everything except Division A Regional
+        if (order === -1 && qnum === -1 && this.requiresTimedQuestion(testtype)) {
             const callout = $('<div/>', {
                 class: 'callout warning',
             }).text('No Timed Question!  Add one from below');
@@ -1462,7 +1467,7 @@ export class CipherTest extends CipherEncoder {
                     }
                 }
             }
-            if (testtype === ITestType.aregional && order === -1) {
+            if (!this.requiresTimedQuestion(testtype) && order === -1) {
                 qerror = 'Timed question not allowed for ' + this.getTestTypeName(testtype);
             } else if (testtype !== undefined) {
                 // If we know the type of test, see if it has any problems with the question

@@ -18,7 +18,7 @@ export class CipherKnightsTemplarEncoder extends CipherEncoder {
     public width_aregional = 26;
     public width_standard = 40;
 
-    public validTests: ITestType[] = [ITestType.None, ITestType.aregional];
+    public validTests: ITestType[] = [ITestType.None, ITestType.aregional, ITestType.astate];
     public defaultstate: IEncoderState = {
         cipherString: '',
         cipherType: ICipherType.KnightsTemplar,
@@ -112,7 +112,7 @@ export class CipherKnightsTemplarEncoder extends CipherEncoder {
         this.genAlphabet();
         let width = this.width_standard;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.width_aregional;
             extraclass = ' atest';
         }
@@ -170,7 +170,7 @@ export class CipherKnightsTemplarEncoder extends CipherEncoder {
         const tosolve = 0;
         let width = this.width_standard;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.width_aregional;
             extraclass = ' atest';
         }
@@ -217,7 +217,7 @@ export class CipherKnightsTemplarEncoder extends CipherEncoder {
         const result = $('<div/>', { class: 'grid-x' });
         let width = this.width_standard;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.width_aregional;
             extraclass = ' atest';
         }

@@ -172,7 +172,7 @@ export class CipherTestAnswers extends CipherTest {
         $('.testtitle').text(test.title);
         const dt = new Date();
         $('.testyear').text(dt.getFullYear());
-        $(".tsta,.tstb,.tstc").hide();
+        $(".tsta,.tstb,.tstc,.tstareg,.tstastate").hide();
         const errors: string[] = [];
         const checkQuestion = this.createQuestionChecker(errors);
         if (test.timed === -1) {
@@ -180,7 +180,9 @@ export class CipherTestAnswers extends CipherTest {
         }
         switch (test.testtype) {
             case ITestType.aregional:
+            case ITestType.astate:
                 $(".tsta").show();
+                $(test.testtype === ITestType.astate ? ".tstastate" : ".tstareg").show();
                 break;
             case ITestType.bregional:
             case ITestType.bstate:
@@ -194,9 +196,9 @@ export class CipherTestAnswers extends CipherTest {
         }
 
         if (test.timed === -1) {
-            // Division A doesn't have a timed quesiton, so don't print out
+            // Division A Regional doesn't have a timed question, so don't print out
             // a message if it isn't there.
-            if (test.testtype !== ITestType.aregional) {
+            if (this.requiresTimedQuestion(test.testtype)) {
                 result.append($('<div/>', { class: 'noprint' }).append(
                     makeCallout($('<h3/>').text(`There is no timed question`), 'alert')))
             }
@@ -218,10 +220,10 @@ export class CipherTestAnswers extends CipherTest {
                 const msg = 'Something went wrong generating the Timed Question.' + ' Error =' + e;
                 result.append($('<h1>').text(msg));
             }
-            // Division A doesn't have a timed question, but if one was
+            // Division A Regional doesn't have a timed question, but if one was
             // there, print it out, but generate an error message
-            if (test.testtype === ITestType.aregional) {
-                qerror = 'Not allowed for Division A';
+            if (!this.requiresTimedQuestion(test.testtype)) {
+                qerror = 'Not allowed for Division A Regional';
             } else {
                 qerror = cipherhandler.CheckAppropriate(test.testtype, false);
             }

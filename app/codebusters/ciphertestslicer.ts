@@ -240,7 +240,7 @@ export class CipherTestSlicer extends CipherTest {
                 if (testentry.timed !== -1) {
                     // We have a timed question, so remember it
                     this.timedentries.push(testentry.timed)
-                } else if (testentry.testtype !== ITestType.aregional) {
+                } else if (this.requiresTimedQuestion(testentry.testtype)) {
                     errdiv.addClass('callout alert')
                     errdiv.append($('<p/>').text(`Test ${slot} is missing a timed question.`))
                 }

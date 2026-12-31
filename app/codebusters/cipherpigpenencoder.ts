@@ -26,7 +26,7 @@ export class CipherPigPenEncoder extends CipherEncoder {
     private divAWidth = 22; // Width for the ARegional test
 
 
-    public validTests: ITestType[] = [ITestType.None, ITestType.aregional];
+    public validTests: ITestType[] = [ITestType.None, ITestType.aregional, ITestType.astate];
     public defaultstate: IEncoderState = {
         cipherString: '',
         cipherType: ICipherType.PigPen,
@@ -120,7 +120,7 @@ export class CipherPigPenEncoder extends CipherEncoder {
         this.genAlphabet();
         let width = this.defaultWidth;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.divAWidth;
             extraclass = ' atest';
         }
@@ -178,7 +178,7 @@ export class CipherPigPenEncoder extends CipherEncoder {
         const tosolve = 0;
         let width = this.defaultWidth;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.divAWidth;
             extraclass = ' atest';
         }
@@ -225,7 +225,7 @@ export class CipherPigPenEncoder extends CipherEncoder {
         const result = $('<div/>', { class: 'grid-x' });
         let width = this.defaultWidth;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = this.divAWidth;
             extraclass = ' atest';
         }

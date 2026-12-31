@@ -2280,6 +2280,14 @@ export class CipherHandler {
         return testTypes.length > 0 && this.getTestUsage().some((testType) => testTypes.includes(testType));
     }
 
+    public isDivisionA(testType: ITestType): boolean {
+        return testType === ITestType.aregional || testType === ITestType.astate;
+    }
+
+    public requiresTimedQuestion(testType: ITestType): boolean {
+        return testType !== ITestType.aregional;
+    }
+
     /**
      * Check whether this question is used on a Division A test.
      * @returns Whether a Division A regional or state test uses this question.

@@ -2,7 +2,7 @@ import { IEncodeType, IOperationType, ITestType } from "../common/cipherhandler"
 import { ICipherType } from "../common/ciphertypes";
 
 export type DifficultyType = 'easy' | 'medium' | 'hard'
-export const allButARegional = [ITestType.None, ITestType.bregional, ITestType.bstate, ITestType.cregional, ITestType.cstate]
+export const allButDivisionA = [ITestType.None, ITestType.bregional, ITestType.bstate, ITestType.cregional, ITestType.cstate]
 
 export interface QuestionType {
     cipherType: ICipherType; // Type of cipher
@@ -45,7 +45,7 @@ export class QuestionTypes {
             guidance: 'Easy Quote [83-100 non-blank characters, χ²<20]',
             len: [83, 100], chi2: [-Infinity, 20], unique: [19, Infinity],
             group: 1, weight: 0.75, timed: true, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'random', difficulty: 'easy',
+            testtype: [...allButDivisionA, ITestType.astate], operation: 'decode', encodeType: 'random', difficulty: 'easy',
         },
         {
             title: 'Medium Aristocrat with a Hint',
@@ -59,35 +59,35 @@ export class QuestionTypes {
             guidance: 'Medium Quote [83-100 non-blank characters, 20<χ²<25]',
             len: [83, 100], chi2: [20, 25], unique: [19, Infinity],
             group: 1, weight: 0.75, timed: true, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'random', difficulty: 'medium',
+            testtype: [...allButDivisionA, ITestType.astate], operation: 'decode', encodeType: 'random', difficulty: 'medium',
         },
         {
             title: 'Hard K1 Aristocrat with a Hint',
             guidance: 'Hard Quote [83-100 non-blank characters, χ²>25] with Hint',
             len: [83, 100], chi2: [25, Infinity], unique: [19, Infinity], usehint: true,
             group: 1, weight: 0.5, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k1', difficulty: 'hard',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k1', difficulty: 'hard',
         },
         {
             title: 'Hard K1 Aristocrat without a Hint',
             guidance: 'Hard Quote [83-100 non-blank characters, χ²>25]',
             len: [83, 100], chi2: [25, Infinity], unique: [19, Infinity],
             group: 1, weight: 0.5, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k1', difficulty: 'hard',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k1', difficulty: 'hard',
         },
         {
             title: 'Hard K2 Aristocrat with a Hint',
             guidance: 'Hard Quote [83-100 non-blank characters, χ²>25] with Hint',
             len: [83, 100], chi2: [25, Infinity], unique: [19, Infinity], usehint: true,
             group: 1, weight: 0.5, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k2', difficulty: 'hard',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k2', difficulty: 'hard',
         },
         {
             title: 'Hard K2 Aristocrat without a Hint',
             guidance: 'Hard Quote [83-100 non-blank characters, χ²>25]',
             len: [83, 100], chi2: [25, Infinity], unique: [19, Infinity],
             group: 1, weight: 0.5, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k2', difficulty: 'hard',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k2', difficulty: 'hard',
         },
         {
             title: 'Misspelled K1 Aristocrat with a Hint',
@@ -121,7 +121,7 @@ export class QuestionTypes {
             title: 'Keyword/Key Phrase K1 Aristocrat',
             guidance: 'Medium Quote [83-100 non-blank characters, 20<χ²<25]',
             len: [83, 100], chi2: [20, 25], unique: [19, Infinity],
-            testtype: allButARegional, operation: 'keyword', encodeType: 'k1', difficulty: 'medium',
+            testtype: allButDivisionA, operation: 'keyword', encodeType: 'k1', difficulty: 'medium',
             group: 1, weight: 0.75, cipherType: ICipherType.Aristocrat,
         },
         {
@@ -129,20 +129,20 @@ export class QuestionTypes {
             guidance: 'Easy Quote [83-100 non-blank characters, χ²<20]',
             len: [83, 100], chi2: [-Infinity, 20], unique: [19, Infinity],
             group: 1, weight: 0.75, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'keyword', encodeType: 'k2', difficulty: 'easy',
+            testtype: allButDivisionA, operation: 'keyword', encodeType: 'k2', difficulty: 'easy',
         },
         {
             title: 'Keyword/Key Phrase K3 Aristocrat',
             guidance: 'Easy Quote [83-100 non-blank characters, χ²<20]',
             len: [83, 100], chi2: [-Infinity, 20], unique: [19, Infinity],
             group: 1, weight: 0.75, cipherType: ICipherType.Aristocrat,
-            testtype: allButARegional, operation: 'keyword', encodeType: 'k3', difficulty: 'easy',
+            testtype: allButDivisionA, operation: 'keyword', encodeType: 'k3', difficulty: 'easy',
         },
         {
             title: 'Easy K1 Patristocrat',
             guidance: 'Easy Quote [95-110 non-blank characters, χ²<20] with Hint',
             len: [95, 110], chi2: [-Infinity, 20], unique: [19, Infinity], usehint: true,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k1', difficulty: 'easy',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k1', difficulty: 'easy',
             group: 1, weight: 0.25, cipherType: ICipherType.Patristocrat,
         },
         {
@@ -150,21 +150,21 @@ export class QuestionTypes {
             guidance: 'Easy Quote [95-110 non-blank characters, χ²<20] with Hint',
             len: [95, 110], chi2: [-Infinity, 20], unique: [19, Infinity], usehint: true,
             group: 1, weight: 0.25, cipherType: ICipherType.Patristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k2', difficulty: 'easy',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k2', difficulty: 'easy',
         },
         {
             title: 'Medium K1 Patristocrat',
             guidance: 'Medium Quote [95-110 non-blank characters, 20<χ²<25] with Hint',
             len: [95, 110], chi2: [20, 30], unique: [19, Infinity], usehint: true,
             group: 1, weight: 0.25, cipherType: ICipherType.Patristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k1', difficulty: 'medium',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k1', difficulty: 'medium',
         },
         {
             title: 'Medium K2 Patristocrat',
             guidance: 'Medium Quote [95-110 non-blank characters, 20<χ²<25] with Hint',
             len: [95, 110], chi2: [20, 30], unique: [19, Infinity], usehint: true,
             group: 1, weight: 0.25, cipherType: ICipherType.Patristocrat,
-            testtype: allButARegional, operation: 'decode', encodeType: 'k2', difficulty: 'medium',
+            testtype: allButDivisionA, operation: 'decode', encodeType: 'k2', difficulty: 'medium',
         },
         // ----------------------------------------------------------------------------------------------
         //    GROUP 2 - Xenocrypts
@@ -205,14 +205,14 @@ export class QuestionTypes {
             guidance: '[20-45 Characters.  Shift value +/- 3]',
             len: [20, 45],
             group: 3, weight: 0.5, cipherType: ICipherType.Caesar,
-            shift: [-3, 3], testtype: [ITestType.aregional], operation: 'decode'
+            shift: [-3, 3], testtype: [ITestType.aregional, ITestType.astate], operation: 'decode'
         },
         {
             title: "Caesar",
             guidance: '[80-90 Characters. No single letter words]',
             len: [80, 90],
             group: 3, weight: 0.5, cipherType: ICipherType.Caesar,
-            testtype: allButARegional, operation: 'decode'
+            testtype: allButDivisionA, operation: 'decode'
         },
         {
             title: "Dancing Men",

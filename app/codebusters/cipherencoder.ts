@@ -82,6 +82,7 @@ export class CipherEncoder extends CipherHandler {
         ITestType.bregional,
         ITestType.bstate,
         ITestType.aregional,
+        ITestType.astate,
     ];
 
     public state: IEncoderState = cloneObject(this.defaultstate) as IState;
@@ -574,7 +575,7 @@ export class CipherEncoder extends CipherHandler {
      * @returns String indicating error or blank for success
      */
     public CheckAppropriate(testType: ITestType, anyOperation: boolean): string {
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             if (this.state.curlang === 'es') {
                 return 'Xenocrypts not appropriate for Division A tests';
             }
@@ -622,7 +623,7 @@ export class CipherEncoder extends CipherHandler {
         const result = $('<div/>');
         const strings = this.genTestStrings(testType);
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 
@@ -654,7 +655,7 @@ export class CipherEncoder extends CipherHandler {
         const result = $('<div/>');
         const strings = this.genTestStrings(testType);
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 
@@ -688,7 +689,7 @@ export class CipherEncoder extends CipherHandler {
     public genInteractive(qnum: number, testType: ITestType): JQuery<HTMLElement> {
         const strings = this.genTestStrings(testType);
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 
@@ -805,7 +806,7 @@ export class CipherEncoder extends CipherHandler {
     public genTestStrings(testType: ITestType): string[][] {
         this.genAlphabet();
         let width = this.maxEncodeWidth;
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width -= 20;
         }
 

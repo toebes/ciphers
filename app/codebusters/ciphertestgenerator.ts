@@ -186,7 +186,7 @@ export class CipherTestGenerator extends CipherTest {
 
         for (let entry = -1; entry < test.count; entry++) {
             // If the test has a timed question, then put it.  Note that
-            // The Division A doesn't have a timed question, but if someone
+            // The Division A Regional doesn't have a timed question, but if someone
             // snuck one in, we have to show it.
             let slot = entry + 1;
             let qnum = -1;
@@ -197,7 +197,7 @@ export class CipherTestGenerator extends CipherTest {
             if (entry === -1) {
                 slot = -1;
                 qnum = test.timed;
-                if (qnum === -1 && test.testtype === ITestType.aregional) {
+                if (qnum === -1 && !this.requiresTimedQuestion(test.testtype)) {
                     continue;
                 }
             } else {
@@ -739,7 +739,7 @@ export class CipherTestGenerator extends CipherTest {
             const testentry = this.getTestEntry(test)
             let testTitle = testentry.title || `Test ${test + 1}`
             testTitle += `: ${testentry.count} questions`
-            if (testentry.timed === -1 && testentry.testtype !== ITestType.aregional) {
+            if (testentry.timed === -1 && this.requiresTimedQuestion(testentry.testtype)) {
                 testTitle += ' (no timed question)'
             }
 

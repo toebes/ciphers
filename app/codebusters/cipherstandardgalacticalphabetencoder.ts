@@ -20,7 +20,7 @@ export class CipherStandardGalacticAlphabetEncoder extends CipherEncoder {
     public usesStandardGalacticAlphabetTable = true;
     public cipherName = 'Standard Galactic Alphabet';
 
-    public validTests: ITestType[] = [ITestType.None, ITestType.aregional];
+    public validTests: ITestType[] = [ITestType.None, ITestType.aregional, ITestType.astate];
     public defaultstate: IEncoderState = {
         cipherString: '',
         cipherType: ICipherType.StandardGalacticAlphabet,
@@ -109,7 +109,7 @@ export class CipherStandardGalacticAlphabetEncoder extends CipherEncoder {
         const result = $('<div/>', { class: 'grid-x' });
         let width = 40;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = 22;
             extraclass = ' atest';
         }
@@ -167,7 +167,7 @@ export class CipherStandardGalacticAlphabetEncoder extends CipherEncoder {
         const tosolve = 0;
         let width = 40;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             width = 22;
             extraclass = ' atest';
         }
@@ -214,7 +214,7 @@ export class CipherStandardGalacticAlphabetEncoder extends CipherEncoder {
         const result = $('<div/>', { class: 'grid-x' });
         let width = 22;
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
         const strings = this.makeReplacement(this.state.cipherString, width);

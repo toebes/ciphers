@@ -26,7 +26,7 @@ export type IOperationBucket =
     | 'keyword'
     | 'other';
 
-export type TemplateTestTypes = 'none' | 'cregional' | 'cstate' | 'cnational' | 'cpractice' | 'bregional' | 'bstate' | 'bnational' | 'bpractice' | 'aregional' | 'apractice' | 'singlecipher'
+export type TemplateTestTypes = 'none' | 'cregional' | 'cstate' | 'cnational' | 'cpractice' | 'bregional' | 'bstate' | 'bnational' | 'bpractice' | 'aregional' | 'astate' | 'apractice' | 'singlecipher'
 export type TestDifficultyType = 'easy' | 'standard'
 
 export interface ITempleteInfo {
@@ -147,6 +147,13 @@ export class CipherTestBuild extends CipherTest {
 
             type: ITestType.aregional,
             id: 'aregional',
+            questionCount: 18,
+            xenoctyptCount: 0,
+        },
+        {
+            title: 'A (Elementary School) - State',
+            type: ITestType.astate,
+            id: 'astate',
             questionCount: 18,
             xenoctyptCount: 0,
         },
@@ -425,7 +432,7 @@ export class CipherTestBuild extends CipherTest {
             $("#xcount").prop('disabled', true);
         } else {
             $('#singlecipherbox').hide();
-            $("#xcount").prop('disabled', false);
+            $("#xcount").prop('disabled', this.isDivisionA(this.testtype));
         }
         this.attachHandlers();
     }
@@ -517,6 +524,9 @@ export class CipherTestBuild extends CipherTest {
      * @returns Boolean indicating cipher type makes for a good special bonus questiton
      */
     public isGoodSpecialCipherType(cipherType: ICipherType): boolean {
+        if (this.isDivisionA(this.testtype)) {
+            return false;
+        }
         // This is ugly to have to check this way, but string enums can't be used as an index
         // in a constant map..
         return cipherType === ICipherType.CompleteColumnar ||
@@ -551,7 +561,12 @@ export class CipherTestBuild extends CipherTest {
                 <div id="qdist"></div>
                 </div></div>`)));
 
-        const possibilities = this.getValidPossibilities(singleCipher ? ITestType.None : testtype);
+        const choices = this.getValidPossibilities(singleCipher ? ITestType.None : testtype);
+        const timedChoices = choices.filter(entry => entry.timed);
+        // Division A State uses unhinted Aristocrats only in the timed slot.
+        const possibilities = testtype === ITestType.astate
+            ? choices.filter(entry => !entry.timed)
+            : choices;
         let selectedSingleEntry: QuestionType = undefined;
         let templateError = '';
         if (singleCipher) {
@@ -586,10 +601,10 @@ export class CipherTestBuild extends CipherTest {
             // Group 2 - Xenocrypts based on the number selected by the user
             // Group 3 - All others
             let groups: GroupData[] = [{ needed: 1, questions: [], minWeight: -1 }, { needed: 0, questions: [], minWeight: -1 }, { needed: this.xenocryptCount, questions: [], minWeight: -1 }, { needed: 0, questions: [], minWeight: -1 }]
-            let needed = this.questionCount - this.xenocryptCount;
+            const needed = this.questionCount - this.xenocryptCount;
 
             let aristcount = 0
-            if (this.testtype === ITestType.aregional || this.testtype === ITestType.astate) {
+            if (this.isDivisionA(testtype)) {
                 aristcount = Math.round(needed * (aristocratDivAPCTMin + (Math.random() * (aristocratDivAPCTMax - aristocratDivAPCTMin))))
             } else {
                 aristcount = Math.round(needed * (aristocratDivBCPCTMin + (Math.random() * (aristocratDivBCPCTMax - aristocratDivBCPCTMin))))
@@ -601,30 +616,23 @@ export class CipherTestBuild extends CipherTest {
             groups[1].needed = aristcount - this.xenocryptCount;
             groups[3].needed = this.questionCount - aristcount;
 
-            if (template.type === ITestType.aregional || template.type === ITestType.astate) {
+            if (!this.requiresTimedQuestion(testtype)) {
                 groups[0].needed = 0;
             }
             // We have the target number of questions for each group, 
             for (let entry of possibilities) {
                 // We can use it!
                 this.AssignEntryToGroup(entry, groups[entry.group]);
-                if (entry.timed) {
-                    this.AssignEntryToGroup(entry, groups[0])
-                }
             }
-            // See if we have enough entries to fill the test.  If not we will have to go back through the possibilities list
+            for (const entry of timedChoices) {
+                this.AssignEntryToGroup(entry, groups[0]);
+            }
+            // A group with no eligible questions cannot be filled by retrying.
+            if (groups.some(group => group.needed > 0 && group.questions.length === 0)) {
+                $("#qlist").append(makeCallout('No eligible questions for one or more required groups.', 'alert'));
+                return;
+            }
             while (this.amtNeeded(groups) > 0) {
-                groups.forEach((groupData) => {
-                    const thisNeed = groupData.needed - groupData.questions.length
-                    if (!thisNeed) {
-                        groupData.minWeight = 999;
-                    } else {
-                        needed += thisNeed;
-                    }
-                })
-                if (needed === 0) {
-                    break;
-                }
                 // We need more entries, so run through the list again.
                 // Note that we want to go through the entire list even if we have them all because we
                 // are doing random weights and a later entry might replace one already in the list
@@ -690,7 +698,7 @@ export class CipherTestBuild extends CipherTest {
         }
 
         // Pick which entries can be the special bonus question
-        const isSpecial = singleCipher
+        const isSpecial = singleCipher || this.isDivisionA(testtype)
             ? finalData.map(() => false)
             : this.findSpecialBonus(testtype, specialCandidates, finalData);
 
@@ -706,7 +714,8 @@ export class CipherTestBuild extends CipherTest {
         headerrow.add({ settings: { class: "aut" }, content: 'Author' })
 
         if (timedQuestion !== undefined) {
-            this.generateQuestionRow(-1, table, timedQuestion, false, possibilities)
+            const options = testtype === ITestType.astate ? timedChoices : possibilities;
+            this.generateQuestionRow(-1, table, timedQuestion, false, options)
         }
         // Lastly populate the UI
         finalData.forEach((entry, index) => {
@@ -856,7 +865,7 @@ export class CipherTestBuild extends CipherTest {
             let idNum = String(qnum);
             const qTitle = $('#qt' + idNum).val() as string;
 
-            // Division A won't have a timed question, so we can just skip it
+            // Skip the timed slot when the template omits it.
             if (qnum === 0 && (qTitle === "" || qTitle === undefined)) {
                 // However it does mean that there is one more question to copy over
                 qCount++;
@@ -978,8 +987,7 @@ export class CipherTestBuild extends CipherTest {
             if (keywords !== undefined && keywords.trim() !== "") {
                 parms.keywords = keywords.toLowerCase().split(/\s+/)
             }
-            if (this.state.testtype === ITestType.aregional ||
-                this.state.testtype === ITestType.astate) {
+            if (this.isDivisionA(this.testtype)) {
                 parms.grade = [-Infinity, 5]
             } else if (this.state.testtype === ITestType.bregional ||
                 this.state.testtype === ITestType.bstate) {
@@ -1091,7 +1099,7 @@ export class CipherTestBuild extends CipherTest {
             const dataId = ptElem.attr('data-id')
             const translation = ptElem.attr('data-trans')
 
-            // Division A won't have a timed question, so we can just skip it
+            // Skip the timed slot when the template omits it.
             if (qnum === 0 && (qTitle === "" || qTitle === undefined)) {
                 // However it does mean that there is one more question to copy over
                 qCount++;

@@ -199,6 +199,7 @@ export class CipherTestPrint extends CipherTest {
         }
         switch (test.testtype) {
             case ITestType.aregional:
+            case ITestType.astate:
                 $(".tsta").show();
                 break;
             case ITestType.bregional:
@@ -223,9 +224,9 @@ export class CipherTestPrint extends CipherTest {
         let page = this.genPage(test.title);
         result.append(page);
         if (test.timed === -1) {
-            // Division A doesn't have a timed quesiton, so don't print out
+            // Division A Regional doesn't have a timed question, so don't print out
             // a message if it isn't there.
-            if (test.testtype !== ITestType.aregional) {
+            if (this.requiresTimedQuestion(test.testtype)) {
                 page.append($('<div/>', { class: 'noprint' }).append(
                     makeCallout($('<h3/>').text(`There is no timed question`), 'alert')))
             }
@@ -252,10 +253,10 @@ export class CipherTestPrint extends CipherTest {
                 specialBonusTypes[cipherhandler.state.cipherType] = true;
             }
 
-            // Division A doesn't have a timed question, but if one was
+            // Division A Regional doesn't have a timed question, but if one was
             // there, print it out, but generate an error message
-            if (test.testtype === ITestType.aregional) {
-                qerror = 'Not allowed for Division A';
+            if (!this.requiresTimedQuestion(test.testtype)) {
+                qerror = 'Not allowed for Division A Regional';
             } else {
                 qerror = cipherhandler.CheckAppropriate(test.testtype, false);
             }
@@ -508,7 +509,7 @@ export class CipherTestPrint extends CipherTest {
 
         let teamPrefix = '';
 
-        if (test.testtype === ITestType.aregional) {
+        if (this.isDivisionA(test.testtype)) {
             teamPrefix = 'A';
         }
         else if (test.testtype === ITestType.bregional || test.testtype === ITestType.bstate) {

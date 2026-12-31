@@ -266,7 +266,7 @@ export default class CipherScoreSheetGenerator {
         XLSX_STYLE.utils.book_append_sheet(workbook, duosmiumExportSheet, SheetType.DuosmiumExport);
 
         // Generate Score Analysis Sheet
-        const scoreAnalysisSheet = this.generateScoreAnalysisSheet();
+        const scoreAnalysisSheet = this.generateScoreAnalysisSheet(testType);
         XLSX_STYLE.utils.book_append_sheet(workbook, scoreAnalysisSheet, SheetType.ScoreAnalysis);
 
         // Generate Success Correlation Analysis Sheet
@@ -1682,7 +1682,7 @@ export default class CipherScoreSheetGenerator {
      * Generates a worksheet containing the score analysis data.
      * @returns The generated worksheet.
      */
-    private generateScoreAnalysisSheet(): XLSX_STYLE.WorkSheet {
+    private generateScoreAnalysisSheet(testType: ITestType): XLSX_STYLE.WorkSheet {
         const sheet = XLSX_STYLE.utils.json_to_sheet([]);
         const numQuestions = this.questionSheetData.length;
 
@@ -1725,7 +1725,10 @@ export default class CipherScoreSheetGenerator {
         const maxPossibleAddress = this.cellAddress(MAX_POSSIBLE_ROW, SUMMARY_VALUE_COL);
         const topTeamScoreAddress = this.cellAddress(TOP_TEAM_SCORE_ROW, SUMMARY_VALUE_COL);
 
-        const extraPoints = this.testDivision === "A" ? 0 : (60 * 10 * 2) + 750;
+        const timedPoints = testType === ITestType.aregional
+            ? 0
+            : CipherScoreSheetGenerator.MAX_SECONDS_FOR_TIMED_BONUS * 2;
+        const extraPoints = timedPoints + (this.testDivision === "A" ? 0 : 750);
 
         const actualScoreRange =
             `'Score Calculation'!${this.cellAddress(HEADER_ROWS, FINAL_SCORE_SOURCE_COL)}:${this.cellAddress(MAX_TEAMS + HEADER_ROWS, FINAL_SCORE_SOURCE_COL)}`;

@@ -83,6 +83,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
         // ITestType.bregional,
         // ITestType.bstate,
         ITestType.aregional,
+        ITestType.astate,
     ];
     public validPortaTests: ITestType[] = [
         ITestType.None,
@@ -868,7 +869,7 @@ export class CipherVigenereEncoder extends CipherEncoder {
      *          For Division A, we less letters and a larger font for each line.
      */
     public getEncodeWidth(testType: ITestType): { width: number; extraclass: string } {
-        if (testType == ITestType.aregional || testType == ITestType.astate) {
+        if (this.isDivisionA(testType)) {
             return { width: this.maxencodeWidthDivA, extraclass: ' atest' };
         }
         return { width: this.maxencodeWidth, extraclass: '' };

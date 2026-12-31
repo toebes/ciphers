@@ -20,7 +20,7 @@ export class CipherTapCodeEncoder extends CipherEncoder {
     public guidanceURL = 'TestGuidance.html#TapCode';
     public cipherName = 'Tap Code'
 
-    public validTests: ITestType[] = [ITestType.None, ITestType.aregional];
+    public validTests: ITestType[] = [ITestType.None, ITestType.aregional, ITestType.astate];
 
     public maxEncodeWidth = 65;
     /**
@@ -211,7 +211,7 @@ export class CipherTapCodeEncoder extends CipherEncoder {
         const spcclass = 'S' + qnumdisp + '_';
         const strings = this.makeReplacement(this.state.cipherString, this.maxEncodeWidth);
         let extraclass = '';
-        if (testType === ITestType.aregional) {
+        if (this.isDivisionA(testType)) {
             extraclass = ' atest';
         }
 

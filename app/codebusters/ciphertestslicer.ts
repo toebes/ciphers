@@ -4,7 +4,13 @@ import { htmlToElement } from '../common/htmldom';
 import { JTFIncButton } from '../common/jtfIncButton';
 import { JTFLabeledInput } from '../common/jtflabeledinput';
 import { JTTable } from '../common/jttable';
+import { IEncoderState } from './cipherencoder';
 import { CipherTest, ITestState } from './ciphertest';
+
+interface SliceChoice {
+    entry: number;
+    key?: string;
+}
 
 /**
  * CipherTestSlicer
@@ -338,22 +344,76 @@ export class CipherTestSlicer extends CipherTest {
         }
         return numlist
     }
-    /**
-     * Build a random list of choices from a given set
-     * @param numlist Initial list of numbers
-     * @param size Total number of choices needed
-     * @returns Randomized list with the initial list repeated enough so that 
-     *          one can be selectted for each entry
-     */
+    /** Use each source once per round, without changing the original pool. */
     public buildChoices(numlist: number[], size: number): number[] {
-        // Replicate the list until we have at least as many is needed
-        const result = numlist
-        while (result.length < size) {
-            result.push(...numlist)
+        if (!numlist.length) {
+            return [];
         }
-        // We have enough, so randomize it
-        return this.randomizeList(result)
+        const result: number[] = [];
+        while (result.length < size) {
+            result.push(...this.randomizeList([...numlist]).slice(0, size - result.length));
+        }
+        return this.randomizeList(result);
     }
+
+    /** Distribute one entry from each position to each test, keeping templates apart. */
+    private planSlices(pools: number[][]): number[][] {
+        const tests: SliceChoice[][] = Array.from(
+            { length: this.outputcount }, () => []
+        );
+        const identities = new Map<number, string | undefined>();
+        const uses = new Map<string, number>();
+        for (let position = 0; position < pools.length; position++) {
+            for (const entry of this.buildChoices(pools[position], tests.length)) {
+                if (!identities.has(entry)) {
+                    const state = this.getFileEntry(entry) as IEncoderState;
+                    const identity = state.placeholder ? undefined : this.questionIdentity(state.question);
+                    identities.set(entry, identity?.key);
+                }
+                const identity = identities.get(entry);
+                // Each full round of a template must occur once on every test.
+                // Unnamed templates and placeholders can repeat without restriction.
+                let key: string | undefined;
+                if (identity) {
+                    const count = uses.get(identity) ?? 0;
+                    key = `${Math.floor(count / tests.length)}:${identity}`;
+                    uses.set(identity, count + 1);
+                }
+
+                const available = tests.filter(test => test.length === position);
+                const accepts = (test: SliceChoice[]): boolean =>
+                    !key || !test.some(item => item.key === key);
+                let target = available.find(accepts);
+                if (!target) {
+                    // A round has at most one use per test, so another test can take this key.
+                    target = available[0];
+                    this.makeRoomForTemplate(target, tests.find(accepts), key);
+                }
+                target.push({ entry, key });
+            }
+        }
+        return tests.map(test => test.map(item => item.entry));
+    }
+
+    /** Swap the same positions between tests until the incoming template fits.
+     * Each key occurs at most once per test and the first key is absent from
+     * the other test, so following the displaced keys cannot form a cycle.
+     */
+    private makeRoomForTemplate(target: SliceChoice[], other: SliceChoice[], key: string): void {
+        const swaps: number[] = [];
+        while (key) {
+            const index = target.findIndex(item => item.key === key);
+            if (index < 0) {
+                break;
+            }
+            swaps.push(index);
+            key = other[index].key;
+        }
+        for (const index of swaps) {
+            [target[index], other[index]] = [other[index], target[index]];
+        }
+    }
+
     /**
      * Make a dupicate of a cipher so that when it is loaded, it isn't de-duped against another entry
      * We need to do this when we are slicing a test so that you can adjust the score values of the duplicated
@@ -373,26 +433,19 @@ export class CipherTestSlicer extends CipherTest {
      * NOTE: This code assumes that calculateTestConstruction has previously run
      */
     public genTests() {
-        // Build the list of timed questions (randomized)
-        const questionqnums: number[][] = []
-        const timedqnum = this.buildChoices(this.timedentries, this.outputcount)
-        // Also build a list for each question, also randomized
-        for (let i = 0; i < this.questionentries.length; i++) {
-            questionqnums.push(this.buildChoices(this.questionentries[i], this.outputcount))
-        }
-        // We have the question choices in random order, all we need to do is generate all the tests
-        for (let testnum = 0; testnum < this.outputcount; testnum++) {
-            const salt = `${testnum}`
-            // Build the questions array
-            let questions: number[] = []
-            for (let i = 0; i < questionqnums.length; i++) {
-                questions.push(this.duplicateCipher(questionqnums[i].pop(), salt))
-            }
+        const hasTimed = this.timedentries.length > 0;
+        const pools = hasTimed ? [this.timedentries, ...this.questionentries] : this.questionentries;
+        const slices = this.planSlices(pools);
+        for (let testnum = 0; testnum < slices.length; testnum++) {
+            const salt = `${testnum}`;
+            const slice = slices[testnum];
+            const timed = hasTimed ? slice.shift() : -1;
+            let questions = slice.map(entry => this.duplicateCipher(entry, salt));
             // So that each test is different, go ahead and shuffle the entries
             questions = this.shuffleEntries(questions);
             // Everything is ready so write the test out
             const testEntry: ITest = {
-                timed: this.duplicateCipher(timedqnum.pop(), salt),
+                timed: hasTimed ? this.duplicateCipher(timed, salt) : -1,
                 count: questions.length,
                 questions: questions,
                 title: `${this.title} ${testnum + 1}`,
